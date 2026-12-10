@@ -118,6 +118,9 @@ a { color: var(--accent); }
 .elabel.conflict { fill: var(--conflict); font-weight: 700; font-size: 12px; }
 .dim { opacity: 0.12; }
 .hl rect { stroke: var(--accent); stroke-width: 2; }
+.node.hover rect { stroke: var(--accent); stroke-width: 1.8; }
+.node.hover circle { stroke: var(--accent); stroke-width: 3; }
+.mk.hover text { fill: var(--accent); }
 .sel rect { stroke: var(--accent); stroke-width: 2.5; fill: var(--accent-soft); }
 .sel circle { stroke: var(--accent); stroke-width: 4; }
 .match rect { stroke: #d9a400; stroke-width: 2.5; }
@@ -403,7 +406,7 @@ table.rosetta { border-collapse: collapse; font-size: 13px; min-width: 900px; ba
     .on("drag", (e, d) => { d.x = e.x; d.y = e.y; render(); }));
 
   // ---------- state ----------
-  const state = { schemesOn: new Set(D.schemes.map(s => s.id)), year: 2026, markers: true, trans: false, conflict: true, query: "", selected: null, hover: null };
+  const state = { schemesOn: new Set(D.schemes.map(s => s.id)), year: 2026, markers: true, trans: false, conflict: true, query: "", selected: null };
 
   function visibleNode(n) {
     if (n.type === "state") return true;
@@ -435,7 +438,7 @@ table.rosetta { border-collapse: collapse; font-size: 13px; min-width: 900px; ba
   }
 
   function update() {
-    const focusId = state.hover || state.selected;
+    const focusId = state.selected;
     const focusT = transById[focusId];
     const nb = focusT ? new Set([focusT.from, focusT.to]) : focusId ? neighbors(focusId) : null;
     const anyMatch = state.query && nodes.some(n => visibleNode(n) && matches(n));
@@ -461,8 +464,9 @@ table.rosetta { border-collapse: collapse; font-size: 13px; min-width: 900px; ba
   }
 
   nodeSel
-    .on("mouseenter", (e, d) => { state.hover = d.id; update(); })
-    .on("mouseleave", () => { state.hover = null; update(); })
+    // hover only outlines the node; dimming the rest happens on click (no re-render on hover, so no flicker)
+    .on("mouseenter", function () { d3.select(this).classed("hover", true); })
+    .on("mouseleave", function () { d3.select(this).classed("hover", false); })
     .on("click", (e, d) => { e.stopPropagation(); select(d.id); })
     .on("keydown", (e, d) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(d.id); } });
   svg.on("click", () => select(null));
@@ -514,7 +518,7 @@ table.rosetta { border-collapse: collapse; font-size: 13px; min-width: 900px; ba
   function defaultDetail() {
     detail.innerHTML = `
       <h3>How to read this</h3>
-      <p>Circles are the states most papers now use. Each box is a label from one paper (label on top, paper below). Hover to see its links; click for the citation and notes.</p>
+      <p>Circles are the states most papers now use. Each box is a label from one paper (label on top, paper below). Click one to highlight its links and see the citation and notes; click the background to clear.</p>
       <p>Many "new" subtypes turn out to be an existing state under a new name. Try:</p>
       <ul>
         <li>${nodeBtn("g-ISL1", "ISL1")}: high in SCLC-A, low in SCLC-A2</li>
