@@ -16,6 +16,7 @@ display_sections: [active]  # add "past" back to show past projects
     papers: list of bib keys from _bibliography/papers.bib, listed below the blurb
     links:  optional list of {text, url} links shown below the blurb
     tools:  optional list of tool slugs (filenames in _projects/), listed before papers
+    dissertation: optional list of markdown lines, shown under a "Dissertation" subheading after papers
   Fun projects also get a "Read more" link to their own page in _projects/
   (this ignores `redirect`).
 -->
@@ -63,6 +64,14 @@ display_sections: [active]  # add "past" back to show past projects
       {%- for key in project.papers %}
       {% bibliography -f papers -q @*[key={{ key }}]* -T bib_simple %}
       {%- endfor %}
+      {%- if project.dissertation %}
+      <h5>Dissertation</h5>
+      <ol class="bibliography">
+        {%- for item in project.dissertation %}
+        <li>{{ item | markdownify | remove: '<p>' | remove: '</p>' | strip }}</li>
+        {%- endfor %}
+      </ol>
+      {%- endif %}
     </div>
     {%- endif %}
   </div>

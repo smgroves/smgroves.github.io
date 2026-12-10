@@ -18,4 +18,7 @@ papers:
   - 10.64898/2026.09.26.754526
   - 10.1016/j.cels.2022.07.006
   - 10.1371/journal.pcbi.1007343
+dissertation:
+  - "[Network Control of Cell Identity and Plasticity in Small Cell Lung Cancer](https://smgroves.github.io/dissertation-defense/groves_dissertation_2022.pdf). PhD dissertation, Vanderbilt University, 2022. ([Vanderbilt repository](https://ir.vanderbilt.edu/handle/1803/17352))"
+  - "[Dissertation defense presentation](https://smgroves.github.io/dissertation-defense/). March 2022."
 ---

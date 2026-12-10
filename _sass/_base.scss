@@ -395,6 +395,13 @@ footer.fixed-bottom {
   }
 }
 
+// Small, unobtrusive link to the password-protected Lab Guidelines
+.footer-lab-link {
+  float: right;
+  font-size: 0.65rem;
+  opacity: 0.7;
+}
+
 footer.sticky-bottom {
   border-top: 1px solid var(--global-divider-color);
   padding-top: 40px;
@@ -657,6 +664,15 @@ footer.sticky-bottom {
         letter-spacing: 0.04rem;
         color: var(--global-text-color-light);
         margin-top: 0.5rem;
+      }
+
+      h5 {
+        font-size: 0.8rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04rem;
+        color: var(--global-text-color-light);
+        margin-top: 0.75rem;
       }
 
       ol.bibliography {
