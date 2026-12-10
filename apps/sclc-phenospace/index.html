@@ -178,7 +178,7 @@ ol.terms button:hover { color: var(--accent); }
       <div class="or">or</div>
 
       <section>
-        <h2>Pick a subtype</h2>
+        <h2 id="pick-name">Pick a subtype</h2>
         <div class="subtypes" id="subtypes"></div>
         <p class="small" id="subtype-desc">Selects the modules that are upregulated in that subtype.</p>
       </section>
@@ -211,6 +211,7 @@ ol.terms button:hover { color: var(--accent); }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.34.0/plotly-cartesian.min.js"></script>
 <script src="data.js"></script>
 <script src="data_v2.js"></script>
+<script src="data_bhatt.js"></script>
 <script>
 (() => {
 const $ = s => document.querySelector(s);
@@ -265,6 +266,9 @@ const V1_REGIONS = ALL_REGIONS.filter(r => !DROP_V1.includes(r[0]));
 // labels moved to sit over their terms on the v2 map
 const V2_MOVE = { "Adhesion": [-13.7, -25.8] };
 const V2_REGIONS = ALL_REGIONS.filter(r => !DROP_V2.includes(r[0])).map(r => V2_MOVE[r[0]] ? [r[0], ...V2_MOVE[r[0]]] : r);
+// Bhattacharya tab: terms under these labels are centrosome, blood pressure, myeloid differentiation and muscle contraction
+const DROP_BH = ["Ion transport", "Response to stimulus", "Cell mobility", "Learning"];
+const BH_REGIONS = ALL_REGIONS.filter(r => !DROP_BH.includes(r[0]));
 
 
 const DATASETS = {
@@ -289,14 +293,24 @@ if (window.PHENO_V2) {
     start: P.start, samples: P.samples, credits: P.credits, testName: "Kruskal&ndash;Wallis",
   };
 }
+if (window.PHENO_BHATT) {
+  const P = window.PHENO_BHATT;
+  DATASETS.bhattacharya = {
+    tab: "Bhattacharya 2026", tabNote: "mouse single cells, 6 archetypes",
+    meta: 'Unpublished reanalysis of <a href="https://doi.org/10.64898/2026.09.26.754526" target="_blank" rel="noopener">Bhattacharya, Groves et al. (2026) <i>bioRxiv</i></a> data, following Wooten, Groves et al. (2019)',
+    intro: P.intro, labelsName: "Region labels (Fig. 3B)", modNote: P.modNote, pickName: "Pick an archetype", btnCols: 3,
+    terms: P.terms, modules: P.modules, SUBTYPES: P.subtypes, MODS: P.mods, REGIONS: BH_REGIONS,
+    start: P.start, samples: P.samples, credits: P.credits, testName: "Kruskal&ndash;Wallis",
+  };
+}
 
-let D, terms, modules, SUBTYPES, SUB_KEYS, MODS, MOD_KEYS, memberOf, subName;
+let D, terms, modules, SUBTYPES, SUB_KEYS, BTN_KEYS, MODS, MOD_KEYS, memberOf, subName;
 const state = { ds: "v1", view: "map", selected: new Set(), focus: null, picked: null, labels: true };
 
 function useDataset(key) {
   state.ds = key; D = DATASETS[key];
   ({ terms, modules, SUBTYPES, MODS } = D);
-  SUB_KEYS = Object.keys(SUBTYPES); MOD_KEYS = Object.keys(MODS);
+  SUB_KEYS = Object.keys(SUBTYPES); BTN_KEYS = SUB_KEYS.filter(k => !SUBTYPES[k].hidden); MOD_KEYS = Object.keys(MODS);
   subName = k => SUBTYPES[k].alt ? `${SUBTYPES[k].label}/${SUBTYPES[k].alt}` : SUBTYPES[k].label;
   memberOf = terms.map(() => []);
   for (const m of MOD_KEYS) for (const [i, p] of modules[m]) memberOf[i].push([m, p]);
@@ -306,6 +320,7 @@ function useDataset(key) {
   $("#intro-text").innerHTML = D.intro;
   $("#meta").innerHTML = D.meta;
   $("#labels-name").textContent = D.labelsName;
+  $("#pick-name").textContent = D.pickName || "Pick a subtype";
   $("#mod-note").innerHTML = D.modNote;
   $("#credits-v1").hidden = key !== "v1";
   $("#credits-v2").hidden = key === "v1";
@@ -313,7 +328,7 @@ function useDataset(key) {
   $("#viewseg").hidden = !D.samples;
   $("#search").value = "";
   buildRail(); clearSubtype();
-  try { history.replaceState(null, "", key === "v1" ? location.pathname : "#v2"); } catch (e) {}
+  try { history.replaceState(null, "", key === "v1" ? location.pathname : "#" + key); } catch (e) {}
   render(true);
 }
 
@@ -331,8 +346,8 @@ const dark = c => { const n = parseInt(c.slice(1), 16); return 0.2126 * (n >> 16
 // ---------- rail ----------
 function buildRail() {
   const st = $("#subtypes"); st.innerHTML = "";
-  st.style.gridTemplateColumns = `repeat(${SUB_KEYS.length}, 1fr)`;
-  for (const k of SUB_KEYS) {
+  st.style.gridTemplateColumns = `repeat(${D.btnCols || BTN_KEYS.length}, 1fr)`;
+  for (const k of BTN_KEYS) {
     const b = document.createElement("button");
     b.className = "btn"; b.type = "button"; b.dataset.sub = k;
     b.innerHTML = `${SUBTYPES[k].label}${SUBTYPES[k].alt ? `<span class="alt">${SUBTYPES[k].alt}</span>` : ""}`;
@@ -340,13 +355,13 @@ function buildRail() {
     b.addEventListener("click", () => pickSubtype(k));
     st.appendChild(b);
   }
-  $("#mod-head").innerHTML = `<th>Module</th>` + SUB_KEYS.map(k => `<th title="${esc(SUBTYPES[k].desc)}">${SUBTYPES[k].label}${SUBTYPES[k].alt && SUB_KEYS.length <= 4 ?`<span class="alt">${SUBTYPES[k].alt}</span>` : ""}</th>`).join("") + `<th class="n">GO</th>`;
+  $("#mod-head").innerHTML = `<th>Module</th>` + BTN_KEYS.map(k => `<th title="${esc(SUBTYPES[k].desc)}">${SUBTYPES[k].label}${SUBTYPES[k].alt && BTN_KEYS.length <= 4 ?`<span class="alt">${SUBTYPES[k].alt}</span>` : ""}</th>`).join("") + `<th class="n">GO</th>`;
   const tb = $("#mod-rows"); tb.innerHTML = "";
   for (const m of MOD_KEYS) {
     const M = MODS[m], tr = document.createElement("tr");
     tr.dataset.mod = m;
     tr.innerHTML = `<td><label><input type="checkbox" data-mod="${m}"><span class="sw" style="background:${M.color}"></span>${M.name}</label></td>`
-      + SUB_KEYS.map(k => M.high.includes(k) ? `<td class="hi" title="Upregulated in ${subName(k)}">&#9679;</td>` : `<td class="lo" aria-hidden="true">&middot;</td>`).join("")
+      + BTN_KEYS.map(k => M.high.includes(k) ? `<td class="hi" title="Upregulated in ${subName(k)}">&#9679;</td>` : `<td class="lo" aria-hidden="true">&middot;</td>`).join("")
       + `<td class="n">${modules[m].length}</td>`;
     tr.querySelector("input").addEventListener("change", e => {
       e.target.checked ? state.selected.add(m) : state.selected.delete(m);
@@ -542,25 +557,26 @@ function drawME(reset) {
   }];
   // subtype bands + sample-type strip
   const shapes = [], ann = [];
-  let start = 0;
+  let start = 0, band = 0;
+  const stagger = SUB_KEYS.length > 6; // many groups, some narrow: alternate label heights
   order.forEach((i, j) => {
     const next = order[j + 1];
     if (next == null || S.subtype[next] !== S.subtype[i]) {
       const k = S.subtype[i];
-      ann.push({ x: (start + j) / 2, y: 1.0, yref: "paper", yanchor: "bottom", text: `<b>${SUBTYPES[k].label}</b>`, showarrow: false, font: { size: 12, color: ink }, hovertext: subName(k) });
+      ann.push({ x: (start + j) / 2, y: 1.0, yref: "paper", yanchor: "bottom", yshift: stagger && band++ % 2 ? 16 : 0, text: `<b>${SUBTYPES[k].label}</b>`, showarrow: false, font: { size: 12, color: ink }, hovertext: subName(k) });
       if (next != null) shapes.push({ type: "line", x0: j + 0.5, x1: j + 0.5, y0: 0, y1: 1, yref: "paper", line: { color: ink, width: 1.5 } });
       start = j + 1;
     }
   });
-  traces.push({
+  if (!S.xTitle) traces.push({
     type: "scatter", mode: "markers", x: order.map((_, j) => j), y: order.map(() => -0.9), yaxis: "y2",
     marker: { symbol: "square", size: 6, color: order.map(i => S.source[i] === "tumor" ? ink : muted), opacity: order.map(i => S.source[i] === "tumor" ? 0.9 : 0.35) },
     text: order.map(i => `${S.names[i]} &middot; ${S.source[i] === "tumor" ? "tumor" : S.source[i] + " cell line"}`), hovertemplate: "%{text}<extra></extra>",
   });
   const layout = Object.assign(baseLayout(), {
-    margin: { l: 110, r: 20, t: 86, b: 54 }, dragmode: "zoom",
-    xaxis: { showticklabels: false, showgrid: false, zeroline: false, title: { text: "Samples (dark squares = tumors, light = cell lines)" } },
-    yaxis: { autorange: "reversed", showgrid: false, domain: [0.06, 1], tickfont: { color: ink } },
+    margin: { l: 110, r: 20, t: stagger ? 104 : 86, b: 54 }, dragmode: "zoom",
+    xaxis: { showticklabels: false, showgrid: false, zeroline: false, title: { text: S.xTitle || "Samples (dark squares = tumors, light = cell lines)" } },
+    yaxis: { autorange: "reversed", showgrid: false, domain: [S.xTitle ? 0 : 0.06, 1], tickfont: { color: ink } },
     yaxis2: { domain: [0, 0.04], showticklabels: false, showgrid: false, zeroline: false, range: [-1.5, -0.3] },
     shapes, annotations: ann, uirevision: state.ds + "-me",
   });
@@ -584,7 +600,7 @@ function hexA(c, a) {
 }
 
 wireOnce();
-useDataset(location.hash === "#v2" && DATASETS.v2 ? "v2" : "v1");
+useDataset(DATASETS[location.hash.slice(1)] ? location.hash.slice(1) : "v1");
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => draw());
 })();
 </script>
