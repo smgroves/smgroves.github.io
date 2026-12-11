@@ -11,7 +11,7 @@
 // conflicts: contested claims, label <-> label (or label -> state)
 // zone: where an unlinked label sits (ne / nonne / mid), from how its own paper describes it
 // tx: treatment findings, state level [text, source, evidence]; label level is a sentence
-// markers: gene -> state, level "high" | "low"
+// markers: gene -> state, level "high" | "low"; since = year of the earliest paper cited in the note (the year slider hides the gene before then)
 
 window.SCLC_MAP = {
   states: [
@@ -274,15 +274,15 @@ window.SCLC_MAP = {
   ],
 
   markers: [
-    { gene: "ISL1", edges: [["A", "high"], ["A2", "low"], ["N", "low"], ["P", "low"]],
+    { gene: "ISL1", since: 2019, edges: [["A", "high"], ["A2", "low"], ["N", "low"], ["P", "low"]],
       note: "Highest at the SCLC-A archetype and lower at A2, as shown by Wooten 2019 and in the Groves 2022 archetype signatures (A 7.5, A2 3.4, N 2.6, P 1.4, Y 0.1). In tumors, ISL1 correlates with ASCL1 and NEUROD1 and negatively with POU2F3 (Shields 2026)." },
-    { gene: "CALCA", edges: [["A2", "high"]], note: "CGRP; highest at the SCLC-A2 archetype (Groves 2022)." },
-    { gene: "MYCL", edges: [["A", "high"], ["N", "high"]], note: "Drives ISL1 (Shields 2026); L-Myc imparts neuronal programs (Patel 2021) and L-MYC protein is associated with ASCL1 and NEUROD1 tumors (Qu 2022)." },
-    { gene: "MYC", edges: [["N", "high"], ["Y", "high"]], note: "Drives the ASCL1 → NEUROD1 → YAP1 shift in mouse tumors (Ireland 2020) and the NEUROD1 'variant' state (Mollaoglu 2017); associated with non-ASCL1/NEUROD1 tumors (Qu 2022)." },
-    { gene: "REST", edges: [["A", "low"], ["N", "low"], ["Y", "high"]], note: "NE gene repressor: absent from NE-high SCLC (which expresses ASCL1 or NEUROD1) and expressed in NE-low SCLC (Zhang 2018); mediates part of the Notch-driven NE → non-NE switch (Lim 2017)." },
-    { gene: "NCAM1", edges: [["Int", "high"], ["bhatt-ne1", "high"], ["bhatt-ne2", "high"]], note: "CD56; NE cell-surface marker. In RPR2 mouse tumors its RNA is restricted to NE cells, and Intermediate cells co-express it with ICAM1 (Bhattacharya 2026)." },
-    { gene: "ICAM1", edges: [["Int", "high"], ["bhatt-nonne1", "high"], ["bhatt-nonne2", "high"]], note: "Non-NE cell-surface marker. In RPR2 mouse tumors its RNA is restricted to non-NE cells, and Intermediate cells co-express it with NCAM1 (Bhattacharya 2026)." },
-    { gene: "RORB", edges: [["A", "high"]], note: "Promotes the NE state and represses the non-NE state; its loss pushes NE cells into the Intermediate state (mouse). In human tumors RORB expression was confined to SCLC-A (Bhattacharya 2026)." },
+    { gene: "CALCA", since: 2022, edges: [["A2", "high"]], note: "CGRP; highest at the SCLC-A2 archetype (Groves 2022)." },
+    { gene: "MYCL", since: 2021, edges: [["A", "high"], ["N", "high"]], note: "Drives ISL1 (Shields 2026); L-Myc imparts neuronal programs (Patel 2021) and L-MYC protein is associated with ASCL1 and NEUROD1 tumors (Qu 2022)." },
+    { gene: "MYC", since: 2017, edges: [["N", "high"], ["Y", "high"]], note: "Drives the ASCL1 → NEUROD1 → YAP1 shift in mouse tumors (Ireland 2020) and the NEUROD1 'variant' state (Mollaoglu 2017); associated with non-ASCL1/NEUROD1 tumors (Qu 2022)." },
+    { gene: "REST", since: 2017, edges: [["A", "low"], ["N", "low"], ["Y", "high"]], note: "NE gene repressor: absent from NE-high SCLC (which expresses ASCL1 or NEUROD1) and expressed in NE-low SCLC (Zhang 2018); mediates part of the Notch-driven NE → non-NE switch (Lim 2017)." },
+    { gene: "NCAM1", since: 2026, edges: [["Int", "high"], ["bhatt-ne1", "high"], ["bhatt-ne2", "high"]], note: "CD56; NE cell-surface marker. In RPR2 mouse tumors its RNA is restricted to NE cells, and Intermediate cells co-express it with ICAM1 (Bhattacharya 2026)." },
+    { gene: "ICAM1", since: 2026, edges: [["Int", "high"], ["bhatt-nonne1", "high"], ["bhatt-nonne2", "high"]], note: "Non-NE cell-surface marker. In RPR2 mouse tumors its RNA is restricted to non-NE cells, and Intermediate cells co-express it with NCAM1 (Bhattacharya 2026)." },
+    { gene: "RORB", since: 2026, edges: [["A", "high"]], note: "Promotes the NE state and represses the non-NE state; its loss pushes NE cells into the Intermediate state (mouse). In human tumors RORB expression was confined to SCLC-A (Bhattacharya 2026)." },
   ],
 
   transitions: [

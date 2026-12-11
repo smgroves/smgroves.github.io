@@ -204,7 +204,7 @@ table.rosetta { border-collapse: collapse; font-size: 13px; min-width: 900px; ba
 <footer class="foot">Curated by Sarah Groves from her SCLC literature notes; mappings are interpretations, not claims made by each paper. Checked against PubMed abstracts and full texts, November 2026. Corrections welcome: <a href="mailto:smgroves@virginia.edu">smgroves@virginia.edu</a>.</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-<script src="data.js?v=20261108f"></script>
+<script src="data.js?v=20261211a"></script>
 <script>
 (function () {
   const D = window.SCLC_MAP;
@@ -409,11 +409,19 @@ table.rosetta { border-collapse: collapse; font-size: 13px; min-width: 900px; ba
   const state = { schemesOn: new Set(D.schemes.map(s => s.id)), year: 2026, markers: true, trans: false, conflict: true, query: "", selected: null };
 
   function visibleNode(n) {
-    if (n.type === "state") return true;
-    if (n.type === "marker") return state.markers;
+    if (n.type === "state") return SINCE[n.id] <= state.year;
+    if (n.type === "marker") return state.markers && (n.data.since || 0) <= state.year && links.some(l => l.source === n && markerEdgeOn(l));
     return state.schemesOn.has(n.scheme.id) && n.scheme.year <= state.year;
   }
+  // a marker edge appears once both the gene (its "since" year) and the thing it points to exist on the timeline
+  function markerEdgeOn(l) {
+    const t = l.target;
+    if ((l.source.data.since || 0) > state.year) return false;
+    if (t.type === "state") return visibleNode(t);
+    return state.schemesOn.has(t.scheme.id) && t.scheme.year <= state.year;
+  }
   function visibleLink(l) {
+    if (l.kind === "marker" && !markerEdgeOn(l)) return false;
     if (l.kind === "conflict" && !state.conflict) return false;
     return visibleNode(l.source) && visibleNode(l.target);
   }
@@ -444,7 +452,6 @@ table.rosetta { border-collapse: collapse; font-size: 13px; min-width: 900px; ba
     const anyMatch = state.query && nodes.some(n => visibleNode(n) && matches(n));
     nodeSel.attr("display", d => visibleNode(d) ? null : "none")
       .classed("dim", d => {
-        if (d.type === "state" && SINCE[d.id] > state.year) return true;
         if (nb) return !nb.has(d.id);
         if (anyMatch) return !matches(d);
         return false;
@@ -627,12 +634,17 @@ table.rosetta { border-collapse: collapse; font-size: 13px; min-width: 900px; ba
   function select(id) {
     if (id) {
       const n = nodeById[id];
+      if (n && n.type === "state" && SINCE[n.id] > state.year) setYear(SINCE[n.id]);
       if (n && n.type === "label") {
         if (!state.schemesOn.has(n.scheme.id)) state.schemesOn.add(n.scheme.id);
         if (n.scheme.year > state.year) setYear(n.scheme.year);
         syncChecks();
       }
-      if (n && n.type === "marker" && !state.markers) { state.markers = true; document.getElementById("lyr-markers").checked = true; }
+      if (n && n.type === "marker") {
+        if (!state.markers) { state.markers = true; document.getElementById("lyr-markers").checked = true; }
+        const first = Math.min(...links.filter(l => l.source === n).map(l => Math.max(n.data.since || 0, l.target.type === "state" ? SINCE[l.target.id] : l.target.scheme.year)));
+        if (first > state.year) setYear(first);
+      }
       if (transById[id] && !state.trans) { state.trans = true; document.getElementById("lyr-trans").checked = true; }
     }
     state.selected = id || null;
