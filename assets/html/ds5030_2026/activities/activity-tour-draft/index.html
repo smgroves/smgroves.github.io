@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
+<title>Grand Tour Draft</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: race-commissaire utility. Header + tabs; draft = rider table beside team cards; race = stage strip over a points leaderboard. */
+:root{
+  --bg:#f2f1ec; --panel:#ffffff; --fg:#1d2124; --muted:#646a6e; --line:#dcdad2;
+  --road:#2b3035; --accent:#c99a06; --good:#2f8a4e; --warn:#b7791f;
+  --flat:#3f8f4f; --hilly:#d07a1f; --mountain:#b8372f; --itt:#3a6fb0;
+  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#15181b; --panel:#1f2428; --fg:#e8e6e0; --muted:#9aa0a4; --line:#30373c;
+  --road:#0d1013; --accent:#e5b521; --good:#5cc27c; --warn:#e0a84a;
+  --flat:#5cb06b; --hilly:#e8923a; --mountain:#e0574d; --itt:#5b93d6; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#15181b; --panel:#1f2428; --fg:#e8e6e0; --muted:#9aa0a4; --line:#30373c;
+  --road:#0d1013; --accent:#e5b521; --good:#5cc27c; --warn:#e0a84a;
+  --flat:#5cb06b; --hilly:#e8923a; --mountain:#e0574d; --itt:#5b93d6; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:14px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:var(--display);font-weight:600;letter-spacing:.02em;margin:0;text-wrap:balance}
+h1{font-size:30px;line-height:1} h2{font-size:21px} h3{font-size:17px}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:6px 11px}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.primary{background:var(--road);border-color:var(--road);color:#fff}
+button.danger{border-color:var(--mountain);color:var(--mountain)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;max-width:100%}
+
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding-block:18px 12px}
+header .title{display:flex;align-items:baseline;gap:12px}
+.phase{font-family:var(--display);font-size:15px;letter-spacing:.06em;text-transform:uppercase;padding:2px 10px;border-radius:4px;border:1.5px solid currentColor}
+.phase.setup{color:var(--muted)} .phase.draft{color:var(--good)} .phase.closed{color:var(--warn)} .phase.raced{color:var(--itt)}
+header .me{margin-left:auto;display:flex;align-items:center;gap:8px}
+nav{display:flex;gap:4px;border-bottom:2px solid var(--line);margin-bottom:16px}
+nav a{font-family:var(--display);font-size:18px;letter-spacing:.03em;padding:6px 14px;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-2px}
+nav a.on{color:var(--fg);border-color:var(--accent)}
+.note{padding:8px 12px;border-left:3px solid var(--warn);background:var(--panel);margin-bottom:12px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--road);color:#fff;padding:9px 16px;border-radius:6px;z-index:20;max-width:calc(100% - 32px)}
+
+.draft{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:880px){.draft{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.filters input[type=search]{width:160px}
+.tablebox{overflow:auto;max-height:68vh;border-top:1px solid var(--line)}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:5px 7px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;font-size:12px;color:var(--muted);position:sticky;top:0;background:var(--panel);z-index:1}
+th.sort{cursor:pointer} th.sort:hover{color:var(--fg)}
+tr.taken td{color:var(--muted)}
+.slotbtns{display:flex;gap:3px}
+.slotbtns button{padding:2px 6px;font-size:12px;font-weight:600;min-width:32px;border-bottom:2px solid var(--c)}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.spec{font-size:12px;color:var(--muted)}
+.unlisted{font-style:italic}
+
+.cards{display:flex;flex-direction:column;gap:8px}
+.tcard{border:1px solid var(--line);border-left:6px solid var(--c);border-radius:6px;padding:8px 10px;background:var(--panel)}
+.tcard.mine{box-shadow:0 0 0 2px var(--c)}
+.tcard .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tcard .slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+.slot{font-size:12px;min-width:0}
+.slot b{display:block;font-family:var(--display);font-size:13px;letter-spacing:.04em;font-weight:600;color:var(--c)}
+.slot span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.submitted{color:var(--good);font-weight:600;font-size:12px}
+.myteam .row4{display:grid;grid-template-columns:76px minmax(0,1fr) 80px 70px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+.myteam .row4 input{width:100%}
+.myteam .foot{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:10px;flex-wrap:wrap}
+
+.instructor{margin-top:20px;border-style:dashed}
+.instructor .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.teamnames{display:flex;flex-wrap:wrap;gap:6px}
+.teamnames input{width:120px}
+#resfile{min-width:0}
+
+.board{background:var(--road);border-radius:8px;padding:14px;color:#eceae4}
+.board .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.board .stagehead{font-family:var(--display);font-size:26px;letter-spacing:.03em}
+.board button,.board select{background:#3a4147;border-color:#4d565d;color:#eceae4}
+.strip{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:3px;margin-bottom:12px}
+.strip div{height:30px;border-radius:3px;background:var(--t);opacity:.35;display:flex;align-items:flex-end;justify-content:center;font-size:10px;font-weight:600;color:#fff;padding-bottom:2px;position:relative;overflow:hidden}
+.strip div.done{opacity:.85} .strip div.now{opacity:1;outline:2px solid #fff;outline-offset:1px}
+.strip svg{position:absolute;inset:0;width:100%;height:100%}
+.lb{display:flex;flex-direction:column;gap:6px}
+.lbrow{display:grid;grid-template-columns:130px minmax(0,1fr) 48px;gap:10px;align-items:center}
+.lbrow .nm{font-family:var(--display);font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lbrow .track{height:22px;background:#3a4147;border-radius:3px;overflow:hidden}
+.lbrow .fill{height:100%;background:var(--c);width:0;transition:width .45s ease}
+.lbrow .pts{font-family:var(--display);font-size:20px;text-align:right;font-variant-numeric:tabular-nums}
+.ticker{margin-top:12px;min-height:66px;font-size:13px;color:#cfd3d6}
+.ticker div{padding:2px 0}
+.ticker b{color:#fff}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin:6px 0 0;font-size:12px}
+.standings{margin-top:16px}
+.budget{font-weight:600;font-variant-numeric:tabular-nums}
+.budget.low{color:var(--mountain)}
+.place{font-family:var(--display);font-size:18px}
+
+.reveal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
+.reveal-grid th,.reveal-grid td{padding:4px 5px}
+.decomp{display:grid;grid-template-columns:auto auto;gap:2px 14px;margin-top:8px;font-size:13px}
+.decomp .v{text-align:right;font-variant-numeric:tabular-nums}
+.gems{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px;margin-top:8px}
+@media (max-width:560px){.lbrow{grid-template-columns:86px minmax(0,1fr) 40px}.strip div{font-size:0}}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="title"><h1>Grand Tour Draft</h1><span id="phase" class="phase setup">Setup</span></div>
+    <div class="me"><label for="myteam" class="muted">Your team</label><select id="myteam"></select></div>
+  </header>
+  <nav>
+    <a href="#draft" data-view="draft">Draft board</a>
+    <a href="#race" data-view="race">Tour</a>
+    <a href="#reveal" data-view="reveal">Reveal</a>
+  </nav>
+  <div id="notes"></div>
+
+  <section id="view-draft">
+    <div class="draft">
+      <div class="panel">
+        <h2>Riders · 2026 Tour de France start list</h2>
+        <div class="filters">
+          <input id="q" type="search" placeholder="Search name, team or id" aria-label="Search riders">
+          <select id="fspec" aria-label="Filter by rider type">
+            <option value="">All rider types</option><option value="climber">Climber</option><option value="sprinter">Sprinter</option><option value="puncheur">Puncheur</option><option value="allrounder">All-rounder</option><option value="unlisted">Unlisted</option>
+          </select>
+          <label><input id="hide" type="checkbox"> Hide claimed</label>
+          <span id="count" class="muted num"></span>
+        </div>
+        <div class="tablebox"><table>
+          <thead><tr><th class="sort num" data-sort="id">ID</th><th class="sort" data-sort="name">Rider</th><th>Team</th><th>Type</th><th class="sort num" data-sort="weight">kg</th><th class="num">m</th><th class="sort num" data-sort="price" title="Price under the salary cap">$</th><th>Claim for slot</th></tr></thead>
+          <tbody id="board"></tbody>
+        </table></div>
+      </div>
+      <div>
+        <div id="mypanel" class="panel myteam"></div>
+        <h2 style="margin:18px 0 8px">Teams</h2>
+        <div id="cards" class="cards"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-race" hidden>
+    <div class="board">
+      <div class="bar">
+        <div class="stagehead" id="stagehead">2026 Tour de France</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <label for="speed" style="color:#b9bfc3">Pace</label>
+          <select id="speed"><option value="2200">Slow</option><option value="1200" selected>Normal</option><option value="500">Fast</option></select>
+          <button id="play">Play the Tour</button>
+          <button id="step" title="Next stage">Next stage</button>
+        </div>
+      </div>
+      <div class="strip" id="strip"></div>
+      <div class="lb" id="lb"></div>
+      <div class="ticker" id="ticker"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="panel standings"><h2>Standings</h2><div id="standings" class="muted">The Tour is replayed once the draft closes and the instructor loads the 2026 results.</div></div>
+  </section>
+
+  <section id="view-reveal" hidden><div id="reveal"></div></section>
+
+  <div id="instr" class="panel instructor" hidden>
+    <h2>Instructor</h2>
+    <div class="row">
+      <label for="nteams">Teams</label>
+      <select id="nteams"></select>
+      <div id="teamnames" class="teamnames"></div>
+      <button id="saveteams">Save teams</button>
+    </div>
+    <div class="row">
+      <button id="open" class="primary">Open draft</button>
+      <button id="close">Close draft</button>
+      <button id="example">Run example</button>
+      <span class="muted" id="drafttime"></span>
+    </div>
+    <div class="row">
+      <label for="resfile">2026 results</label>
+      <input id="resfile" type="file" accept=".csv">
+      <span id="resstatus" class="muted">Not loaded (results_2026.csv). Stays on this laptop only.</span>
+    </div>
+    <div class="row">
+      <button id="runrace" class="primary">Score the Tour</button>
+      <span class="muted">Shares only the drafted riders' points, then plays the replay.</span>
+    </div>
+    <div class="row">
+      <button id="reset" class="danger">Reset game</button>
+      <span class="muted" id="resetmsg"></span>
+    </div>
+  </div>
+  <p class="muted" style="margin-top:24px;font-size:12px">Rider and race data: Wikipedia, 2025 and 2026 Tour de France articles and rider pages (CC BY-SA 4.0).</p>
+</div>
+
+<script>const RIDERS = [{"id": 1, "name": "Tadej Pogačar", "team": "UEX", "specialty": "allrounder", "age": 27.8, "height_m": 1.76, "weight_kg": 66.0, "price": 30}, {"id": 2, "name": "Isaac del Toro", "team": "UEX", "specialty": "allrounder", "age": 22.6, "height_m": 1.8, "weight_kg": 64.0, "price": 12}, {"id": 3, "name": "Felix Großschartner", "team": "UEX", "specialty": "climber", "age": 32.5, "height_m": 1.84, "weight_kg": 64.0, "price": 5}, {"id": 4, "name": "Brandon McNulty", "team": "UEX", "specialty": "puncheur", "age": 28.3, "height_m": null, "weight_kg": null, "price": 13}, {"id": 5, "name": "Nils Politt", "team": "UEX", "specialty": "puncheur", "age": 32.3, "height_m": 1.92, "weight_kg": 80.0, "price": 10}, {"id": 6, "name": "Florian Vermeersch", "team": "UEX", "specialty": "puncheur", "age": 27.3, "height_m": 1.93, "weight_kg": 85.0, "price": 3}, {"id": 7, "name": "Tim Wellens", "team": "UEX", "specialty": "puncheur", "age": 35.2, "height_m": 1.82, "weight_kg": 71.0, "price": 25}, {"id": 8, "name": "Adam Yates", "team": "UEX", "specialty": "climber", "age": 33.9, "height_m": 1.73, "weight_kg": 58.0, "price": 25}, {"id": 11, "name": "Jonas Vingegaard", "team": "TVL", "specialty": "allrounder", "age": 29.6, "height_m": 1.75, "weight_kg": null, "price": 30}, {"id": 12, "name": "Edoardo Affini", "team": "TVL", "specialty": "allrounder", "age": 30.0, "height_m": 1.9, "weight_kg": 80.0, "price": 13}, {"id": 13, "name": "Bruno Armirail", "team": "TVL", "specialty": "puncheur", "age": 32.2, "height_m": 1.9, "weight_kg": 71.0, "price": 4}, {"id": 14, "name": "Victor Campenaerts", "team": "TVL", "specialty": "allrounder", "age": 34.7, "height_m": 1.73, "weight_kg": 68.0, "price": 7}, {"id": 15, "name": "Per Strand Hagenes", "team": "TVL", "specialty": "", "age": 23.0, "height_m": 1.85, "weight_kg": null, "price": 3}, {"id": 16, "name": "Matteo Jorgenson", "team": "TVL", "specialty": "allrounder", "age": 27.0, "height_m": null, "weight_kg": null, "price": 11}, {"id": 17, "name": "Sepp Kuss", "team": "TVL", "specialty": "climber", "age": 31.8, "height_m": 1.82, "weight_kg": null, "price": 21}, {"id": 18, "name": "Davide Piganzoli", "team": "TVL", "specialty": "", "age": 24.0, "height_m": 1.74, "weight_kg": 61.0, "price": 3}, {"id": 21, "name": "Remco Evenepoel", "team": "RBH", "specialty": "allrounder", "age": 26.4, "height_m": 1.71, "weight_kg": 63.0, "price": 29}, {"id": 22, "name": "Mattia Cattaneo", "team": "RBH", "specialty": "allrounder", "age": 35.7, "height_m": 1.82, "weight_kg": 68.0, "price": 3}, {"id": 23, "name": "Nico Denz", "team": "RBH", "specialty": "", "age": 32.4, "height_m": 1.83, "weight_kg": 71.0, "price": 3}, {"id": 24, "name": "Jai Hindley", "team": "RBH", "specialty": "climber", "age": 30.2, "height_m": 1.75, "weight_kg": 60.0, "price": 7}, {"id": 25, "name": "Florian Lipowitz", "team": "RBH", "specialty": "climber", "age": 25.8, "height_m": 1.81, "weight_kg": 68.0, "price": 20}, {"id": 26, "name": "Jan Tratnik", "team": "RBH", "specialty": "puncheur", "age": 36.4, "height_m": 1.73, "weight_kg": 67.0, "price": 10}, {"id": 27, "name": "Tim van Dijke", "team": "RBH", "specialty": "", "age": 26.3, "height_m": 1.89, "weight_kg": 74.0, "price": 3}, {"id": 28, "name": "Maxim Van Gils", "team": "RBH", "specialty": "climber", "age": 26.6, "height_m": 1.74, "weight_kg": 63.0, "price": 3}, {"id": 31, "name": "Juan Ayuso", "team": "LTK", "specialty": "allrounder", "age": 23.8, "height_m": 1.83, "weight_kg": 65.0, "price": 11}, {"id": 32, "name": "Derek Gee-West", "team": "LTK", "specialty": "allrounder", "age": 31.5, "height_m": 1.89, "weight_kg": 78.0, "price": 5}, {"id": 33, "name": "Mads Pedersen", "team": "LTK", "specialty": "puncheur", "age": 30.5, "height_m": 1.79, "weight_kg": 70.0, "price": 22}, {"id": 34, "name": "Quinn Simmons", "team": "LTK", "specialty": "", "age": 25.2, "height_m": 1.85, "weight_kg": 73.0, "price": 8}, {"id": 35, "name": "Mattias Skjelmose", "team": "LTK", "specialty": "allrounder", "age": 25.8, "height_m": 1.8, "weight_kg": 65.0, "price": 12}, {"id": 36, "name": "Toms Skujiņš", "team": "LTK", "specialty": "allrounder", "age": 35.1, "height_m": 1.8, "weight_kg": 70.0, "price": 12}, {"id": 37, "name": "Mathias Vacek", "team": "LTK", "specialty": "puncheur", "age": 24.1, "height_m": null, "weight_kg": null, "price": 3}, {"id": 38, "name": "Carlos Verona", "team": "LTK", "specialty": "climber", "age": 33.7, "height_m": 1.86, "weight_kg": 68.0, "price": 3}, {"id": 41, "name": "Richard Carapaz", "team": "EFE", "specialty": "climber", "age": 33.1, "height_m": 1.7, "weight_kg": 62.0, "price": 19}, {"id": 42, "name": "Kasper Asgreen", "team": "EFE", "specialty": "puncheur", "age": 31.4, "height_m": 1.92, "weight_kg": 75.0, "price": 8}, {"id": 43, "name": "Alex Baudin", "team": "EFE", "specialty": "", "age": 25.1, "height_m": 1.83, "weight_kg": 67.0, "price": 3}, {"id": 44, "name": "Ben Healy", "team": "EFE", "specialty": "puncheur", "age": 25.8, "height_m": 1.75, "weight_kg": 65.0, "price": 21}, {"id": 45, "name": "Sean Quinn", "team": "EFE", "specialty": "", "age": 26.1, "height_m": 1.86, "weight_kg": 67.0, "price": 3}, {"id": 46, "name": "Georg Steinhauser", "team": "EFE", "specialty": "", "age": 24.7, "height_m": 1.88, "weight_kg": 65.0, "price": 3}, {"id": 47, "name": "Michael Valgren", "team": "EFE", "specialty": "", "age": 34.4, "height_m": 1.79, "weight_kg": 71.0, "price": 9}, {"id": 48, "name": "Max Walker", "team": "EFE", "specialty": "", "age": 25.0, "height_m": null, "weight_kg": null, "price": 3}, {"id": 51, "name": "Paul Seixas", "team": "DCT", "specialty": "allrounder", "age": 19.8, "height_m": 1.86, "weight_kg": 64.0, "price": 9}, {"id": 52, "name": "Tiesj Benoot", "team": "DCT", "specialty": "puncheur", "age": 32.3, "height_m": 1.9, "weight_kg": 72.0, "price": 14}, {"id": 53, "name": "Cees Bol", "team": "DCT", "specialty": "sprinter", "age": 30.9, "height_m": 1.94, "weight_kg": 83.0, "price": 3}, {"id": 54, "name": "Daan Hoole", "team": "DCT", "specialty": "allrounder", "age": 27.4, "height_m": 1.98, "weight_kg": 81.0, "price": 3}, {"id": 55, "name": "Olav Kooij", "team": "DCT", "specialty": "sprinter", "age": 24.7, "height_m": 1.84, "weight_kg": null, "price": 6}, {"id": 56, "name": "Aurélien Paret-Peintre", "team": "DCT", "specialty": "climber", "age": 30.3, "height_m": 1.85, "weight_kg": 64.0, "price": 4}, {"id": 57, "name": "Nicolas Prodhomme", "team": "DCT", "specialty": "climber", "age": 29.4, "height_m": 1.74, "weight_kg": 63.0, "price": 3}, {"id": 58, "name": "Matthew Riccitello", "team": "DCT", "specialty": "climber", "age": 24.3, "height_m": 1.72, "weight_kg": 55.0, "price": 3}, {"id": 61, "name": "Sergio Higuita", "team": "XAT", "specialty": "allrounder", "age": 28.9, "height_m": 1.66, "weight_kg": 54.0, "price": 4}, {"id": 62, "name": "Davide Ballerini", "team": "XAT", "specialty": "", "age": 31.8, "height_m": 1.83, "weight_kg": 77.0, "price": 6}, {"id": 63, "name": "Aaron Gate", "team": "XAT", "specialty": "", "age": 35.6, "height_m": 1.8, "weight_kg": 71.0, "price": 10}, {"id": 64, "name": "Max Kanter", "team": "XAT", "specialty": "", "age": 28.7, "height_m": 1.76, "weight_kg": 68.0, "price": 3}, {"id": 65, "name": "Harold Tejada", "team": "XAT", "specialty": "climber", "age": 29.2, "height_m": 1.8, "weight_kg": 63.0, "price": 4}, {"id": 66, "name": "Mike Teunissen", "team": "XAT", "specialty": "puncheur", "age": 33.9, "height_m": 1.84, "weight_kg": 73.0, "price": 8}, {"id": 67, "name": "Simone Velasco", "team": "XAT", "specialty": "", "age": 30.6, "height_m": 1.7, "weight_kg": 59.0, "price": 5}, {"id": 68, "name": "Nicolas Vinokurov", "team": "XAT", "specialty": "", "age": 24.0, "height_m": 1.84, "weight_kg": null, "price": 3}, {"id": 71, "name": "Lenny Martinez", "team": "TBV", "specialty": "climber", "age": 23.0, "height_m": 1.68, "weight_kg": 52.0, "price": 5}, {"id": 72, "name": "Phil Bauhaus", "team": "TBV", "specialty": "sprinter", "age": 32.0, "height_m": 1.84, "weight_kg": 71.0, "price": 6}, {"id": 73, "name": "Damiano Caruso", "team": "TBV", "specialty": "climber", "age": 38.7, "height_m": 1.79, "weight_kg": 68.0, "price": 15}, {"id": 74, "name": "Kamil Gradek", "team": "TBV", "specialty": "puncheur", "age": 35.8, "height_m": 1.94, "weight_kg": 80.0, "price": 3}, {"id": 75, "name": "Matej Mohorič", "team": "TBV", "specialty": "puncheur", "age": 31.7, "height_m": 1.85, "weight_kg": 70.0, "price": 15}, {"id": 76, "name": "Robert Stannard", "team": "TBV", "specialty": "", "age": 27.8, "height_m": 1.79, "weight_kg": 74.0, "price": 3}, {"id": 77, "name": "Antonio Tiberi", "team": "TBV", "specialty": "climber", "age": 25.0, "height_m": null, "weight_kg": null, "price": 3}, {"id": 78, "name": "Vlad Van Mechelen", "team": "TBV", "specialty": "", "age": 22.1, "height_m": 1.7, "weight_kg": 65.0, "price": 3}, {"id": 81, "name": "Egan Bernal", "team": "NCI", "specialty": "climber", "age": 29.5, "height_m": 1.75, "weight_kg": 60.0, "price": 18}, {"id": 82, "name": "Thymen Arensman", "team": "NCI", "specialty": "climber", "age": 26.6, "height_m": 1.9, "weight_kg": 68.0, "price": 9}, {"id": 83, "name": "Tobias Foss", "team": "NCI", "specialty": "allrounder", "age": 29.1, "height_m": 1.84, "weight_kg": 74.0, "price": 4}, {"id": 84, "name": "Filippo Ganna", "team": "NCI", "specialty": "allrounder", "age": 29.9, "height_m": 1.93, "weight_kg": 82.0, "price": 17}, {"id": 85, "name": "Dorian Godon", "team": "NCI", "specialty": "puncheur", "age": 30.1, "height_m": 1.89, "weight_kg": 77.0, "price": 5}, {"id": 86, "name": "Michał Kwiatkowski", "team": "NCI", "specialty": "allrounder", "age": 36.1, "height_m": 1.76, "weight_kg": 68.0, "price": 18}, {"id": 87, "name": "Josh Tarling", "team": "NCI", "specialty": "allrounder", "age": 22.4, "height_m": 1.94, "weight_kg": 78.0, "price": 14}, {"id": 88, "name": "Kévin Vauquelin", "team": "NCI", "specialty": "puncheur", "age": 25.2, "height_m": 1.76, "weight_kg": 69.0, "price": 14}, {"id": 91, "name": "Tim Merlier", "team": "SOQ", "specialty": "sprinter", "age": 33.7, "height_m": 1.85, "weight_kg": 74.0, "price": 20}, {"id": 92, "name": "Pascal Eenkhoorn", "team": "SOQ", "specialty": "", "age": 29.4, "height_m": 1.85, "weight_kg": 70.0, "price": 5}, {"id": 93, "name": "Valentin Paret-Peintre", "team": "SOQ", "specialty": "climber", "age": 25.5, "height_m": 1.76, "weight_kg": 52.0, "price": 10}, {"id": 94, "name": "Jasper Stuyven", "team": "SOQ", "specialty": "puncheur", "age": 34.2, "height_m": 1.86, "weight_kg": 78.0, "price": 14}, {"id": 95, "name": "Dylan van Baarle", "team": "SOQ", "specialty": "puncheur", "age": 34.1, "height_m": 1.87, "weight_kg": 78.0, "price": 19}, {"id": 96, "name": "Bert Van Lerberghe", "team": "SOQ", "specialty": "", "age": 33.8, "height_m": 1.9, "weight_kg": 85.0, "price": 3}, {"id": 97, "name": "Ilan Van Wilder", "team": "SOQ", "specialty": "allrounder", "age": 26.1, "height_m": 1.71, "weight_kg": 64.0, "price": 4}, {"id": 98, "name": "Louis Vervaeke", "team": "SOQ", "specialty": "climber", "age": 32.7, "height_m": 1.8, "weight_kg": 65.0, "price": 3}, {"id": 101, "name": "Mathieu van der Poel", "team": "APT", "specialty": "puncheur", "age": 31.5, "height_m": 1.84, "weight_kg": 75.0, "price": 27}, {"id": 102, "name": "Ramses Debruyne", "team": "APT", "specialty": "", "age": 23.8, "height_m": 1.79, "weight_kg": 66.0, "price": 3}, {"id": 103, "name": "Silvan Dillier", "team": "APT", "specialty": "puncheur", "age": 35.9, "height_m": 1.83, "weight_kg": 75.0, "price": 9}, {"id": 104, "name": "Tim Marsman", "team": "APT", "specialty": "", "age": 25.7, "height_m": 1.91, "weight_kg": 75.0, "price": 3}, {"id": 105, "name": "Jasper Philipsen", "team": "APT", "specialty": "", "age": 28.3, "height_m": 1.76, "weight_kg": 75.0, "price": 19}, {"id": 106, "name": "Edward Planckaert", "team": "APT", "specialty": "", "age": 31.4, "height_m": null, "weight_kg": null, "price": 3}, {"id": 107, "name": "Jonas Rickaert", "team": "APT", "specialty": "", "age": 32.4, "height_m": 1.87, "weight_kg": 83.5, "price": 3}, {"id": 108, "name": "Emiel Verstrynge", "team": "APT", "specialty": "", "age": 24.4, "height_m": 1.85, "weight_kg": 67.0, "price": 3}, {"id": 111, "name": "Ben O'Connor", "team": "JAY", "specialty": "climber", "age": 30.6, "height_m": 1.88, "weight_kg": null, "price": 9}, {"id": 112, "name": "Pascal Ackermann", "team": "JAY", "specialty": "sprinter", "age": 32.5, "height_m": 1.8, "weight_kg": 78.0, "price": 7}, {"id": 113, "name": "Luke Durbridge", "team": "JAY", "specialty": "puncheur", "age": 35.2, "height_m": 1.87, "weight_kg": 78.0, "price": 9}, {"id": 114, "name": "Felix Engelhardt", "team": "JAY", "specialty": "", "age": 25.9, "height_m": 1.8, "weight_kg": 68.0, "price": 3}, {"id": 115, "name": "Michael Matthews", "team": "JAY", "specialty": "sprinter", "age": 35.8, "height_m": 1.78, "weight_kg": 72.0, "price": 18}, {"id": 116, "name": "Kelland O'Brien", "team": "JAY", "specialty": "", "age": 28.1, "height_m": 1.92, "weight_kg": 79.0, "price": 3}, {"id": 117, "name": "Luke Plapp", "team": "JAY", "specialty": "allrounder", "age": 25.5, "height_m": 1.81, "weight_kg": null, "price": 6}, {"id": 118, "name": "Mauro Schmid", "team": "JAY", "specialty": "puncheur", "age": 26.6, "height_m": 1.87, "weight_kg": 70.0, "price": 5}, {"id": 121, "name": "Tobias Halland Johannessen", "team": "UXM", "specialty": "climber", "age": 26.9, "height_m": 1.76, "weight_kg": null, "price": 15}, {"id": 122, "name": "Jonas Abrahamsen", "team": "UXM", "specialty": "puncheur", "age": 30.8, "height_m": 1.83, "weight_kg": 78.0, "price": 5}, {"id": 123, "name": "Anthon Charmig", "team": "UXM", "specialty": "puncheur", "age": 28.3, "height_m": 1.82, "weight_kg": 66.0, "price": 8}, {"id": 124, "name": "Magnus Cort", "team": "UXM", "specialty": "puncheur", "age": 33.5, "height_m": 1.83, "weight_kg": 68.0, "price": 15}, {"id": 125, "name": "Anders Halland Johannessen", "team": "UXM", "specialty": "", "age": 26.9, "height_m": null, "weight_kg": null, "price": 4}, {"id": 126, "name": "Anders Skaarseth", "team": "UXM", "specialty": "", "age": 31.2, "height_m": null, "weight_kg": null, "price": 3}, {"id": 127, "name": "Torstein Træen", "team": "UXM", "specialty": "climber", "age": 31.0, "height_m": 1.81, "weight_kg": null, "price": 3}, {"id": 128, "name": "Søren Wærenskjold", "team": "UXM", "specialty": "allrounder", "age": 26.3, "height_m": 1.95, "weight_kg": 92.0, "price": 7}, {"id": 131, "name": "Biniam Girmay", "team": "NSN", "specialty": "puncheur", "age": 26.3, "height_m": 1.85, "weight_kg": 74.0, "price": 19}, {"id": 132, "name": "Lewis Askey", "team": "NSN", "specialty": "", "age": 25.2, "height_m": 1.87, "weight_kg": 75.0, "price": 3}, {"id": 133, "name": "George Bennett", "team": "NSN", "specialty": "climber", "age": 36.2, "height_m": 1.8, "weight_kg": 58.0, "price": 20}, {"id": 134, "name": "Marco Frigo", "team": "NSN", "specialty": "climber", "age": 26.3, "height_m": 1.88, "weight_kg": 65.0, "price": 3}, {"id": 135, "name": "Matis Louvel", "team": "NSN", "specialty": "", "age": 27.0, "height_m": 1.87, "weight_kg": 73.0, "price": 3}, {"id": 136, "name": "Krists Neilands", "team": "NSN", "specialty": "", "age": 31.9, "height_m": 1.89, "weight_kg": 69.0, "price": 3}, {"id": 137, "name": "Jake Stewart", "team": "NSN", "specialty": "puncheur", "age": 26.8, "height_m": 1.75, "weight_kg": 66.0, "price": 4}, {"id": 138, "name": "Tom Van Asbroeck", "team": "NSN", "specialty": "", "age": 36.2, "height_m": 1.82, "weight_kg": 69.0, "price": 3}, {"id": 141, "name": "Cian Uijtdebroeks", "team": "MOV", "specialty": "climber", "age": 23.3, "height_m": 1.85, "weight_kg": 68.0, "price": 3}, {"id": 142, "name": "Pablo Castrillo", "team": "MOV", "specialty": "climber", "age": 25.5, "height_m": 1.83, "weight_kg": 74.0, "price": 4}, {"id": 143, "name": "Jefferson Alveiro Cepeda", "team": "MOV", "specialty": "", "age": 30.3, "height_m": 1.7, "weight_kg": 61.0, "price": 3}, {"id": 144, "name": "Raúl García Pierna", "team": "MOV", "specialty": "allrounder", "age": 25.4, "height_m": 1.75, "weight_kg": 67.0, "price": 3}, {"id": 145, "name": "Michel Hessmann", "team": "MOV", "specialty": "", "age": 25.2, "height_m": 1.9, "weight_kg": 78.0, "price": 3}, {"id": 146, "name": "Nelson Oliveira", "team": "MOV", "specialty": "allrounder", "age": 37.3, "height_m": 1.8, "weight_kg": 67.0, "price": 7}, {"id": 147, "name": "Javier Romo", "team": "MOV", "specialty": "", "age": 27.5, "height_m": 1.84, "weight_kg": 70.0, "price": 3}, {"id": 148, "name": "Einer Rubio", "team": "MOV", "specialty": "climber", "age": 28.4, "height_m": 1.64, "weight_kg": 56.0, "price": 4}, {"id": 151, "name": "Arnaud De Lie", "team": "LOI", "specialty": "sprinter", "age": 24.3, "height_m": 1.82, "weight_kg": 77.0, "price": 11}, {"id": 152, "name": "Huub Artz", "team": "LOI", "specialty": "", "age": 24.1, "height_m": 1.86, "weight_kg": 69.0, "price": 3}, {"id": 153, "name": "Jenno Berckmoes", "team": "LOI", "specialty": "", "age": 25.4, "height_m": 1.77, "weight_kg": 61.0, "price": 4}, {"id": 154, "name": "Lars Craps", "team": "LOI", "specialty": "", "age": 24.7, "height_m": 1.84, "weight_kg": 67.0, "price": 3}, {"id": 155, "name": "Liam Slock", "team": "LOI", "specialty": "allrounder", "age": 25.8, "height_m": 1.88, "weight_kg": 78.0, "price": 3}, {"id": 156, "name": "Lennert Van Eetvelt", "team": "LOI", "specialty": "climber", "age": 25.0, "height_m": 1.75, "weight_kg": 63.0, "price": 3}, {"id": 157, "name": "Baptiste Veistroffer", "team": "LOI", "specialty": "", "age": 26.1, "height_m": 1.82, "weight_kg": 75.0, "price": 3}, {"id": 158, "name": "Georg Zimmermann", "team": "LOI", "specialty": "climber", "age": 28.7, "height_m": 1.81, "weight_kg": 70.0, "price": 3}, {"id": 161, "name": "Ion Izagirre", "team": "COF", "specialty": "allrounder", "age": 37.4, "height_m": 1.73, "weight_kg": 60.0, "price": 14}, {"id": 162, "name": "Piet Allegaert", "team": "COF", "specialty": "", "age": 31.5, "height_m": 1.81, "weight_kg": 70.0, "price": 3}, {"id": 163, "name": "Alex Aranburu", "team": "COF", "specialty": "puncheur", "age": 30.8, "height_m": 1.78, "weight_kg": 63.0, "price": 4}, {"id": 164, "name": "Jenthe Biermans", "team": "COF", "specialty": "", "age": 30.7, "height_m": 1.84, "weight_kg": 78.0, "price": 3}, {"id": 165, "name": "Milan Fretin", "team": "COF", "specialty": "sprinter", "age": 25.3, "height_m": null, "weight_kg": 70.0, "price": 3}, {"id": 166, "name": "Alex Kirsch", "team": "COF", "specialty": "", "age": 34.1, "height_m": 1.94, "weight_kg": 75.0, "price": 3}, {"id": 167, "name": "Hugo Page", "team": "COF", "specialty": "", "age": 24.9, "height_m": 1.85, "weight_kg": 71.0, "price": 3}, {"id": 168, "name": "Benjamin Thomas", "team": "COF", "specialty": "", "age": 30.8, "height_m": 1.79, "weight_kg": 68.0, "price": 8}, {"id": 171, "name": "Tom Pidcock", "team": "PQT", "specialty": "puncheur", "age": 26.9, "height_m": 1.7, "weight_kg": 58.0, "price": 25}, {"id": 172, "name": "Xabier Azparren", "team": "PQT", "specialty": "", "age": 27.4, "height_m": null, "weight_kg": null, "price": 3}, {"id": 173, "name": "Chris Harper", "team": "PQT", "specialty": "climber", "age": 31.6, "height_m": 1.85, "weight_kg": 67.0, "price": 3}, {"id": 174, "name": "Quinten Hermans", "team": "PQT", "specialty": "puncheur", "age": 30.9, "height_m": 1.74, "weight_kg": 62.0, "price": 4}, {"id": 175, "name": "Damien Howson", "team": "PQT", "specialty": "allrounder", "age": 33.9, "height_m": 1.88, "weight_kg": 68.0, "price": 3}, {"id": 176, "name": "Xandro Meurisse", "team": "PQT", "specialty": "allrounder", "age": 34.4, "height_m": 1.81, "weight_kg": 71.0, "price": 3}, {"id": 177, "name": "Brent Van Moer", "team": "PQT", "specialty": "", "age": 28.5, "height_m": 1.91, "weight_kg": 79.0, "price": 3}, {"id": 178, "name": "Fred Wright", "team": "PQT", "specialty": "puncheur", "age": 27.1, "height_m": 1.84, "weight_kg": 75.0, "price": 7}, {"id": 181, "name": "Romain Grégoire", "team": "GFC", "specialty": "puncheur", "age": 23.4, "height_m": 1.77, "weight_kg": 64.0, "price": 6}, {"id": 182, "name": "Clément Berthet", "team": "GFC", "specialty": "", "age": 28.9, "height_m": 1.83, "weight_kg": 68.0, "price": 3}, {"id": 183, "name": "Clément Braz Afonso", "team": "GFC", "specialty": "climber", "age": 26.7, "height_m": 1.63, "weight_kg": 50.0, "price": 3}, {"id": 184, "name": "Ewen Costiou", "team": "GFC", "specialty": "", "age": 23.6, "height_m": null, "weight_kg": null, "price": 3}, {"id": 185, "name": "Lorenzo Germani", "team": "GFC", "specialty": "", "age": 24.3, "height_m": 1.8, "weight_kg": 62.0, "price": 3}, {"id": 186, "name": "Guillaume Martin", "team": "GFC", "specialty": "climber", "age": 33.1, "height_m": 1.73, "weight_kg": 55.0, "price": 9}, {"id": 187, "name": "Quentin Pacher", "team": "GFC", "specialty": "puncheur", "age": 33.1, "height_m": 1.79, "weight_kg": 62.0, "price": 3}, {"id": 188, "name": "Clément Russo", "team": "GFC", "specialty": "", "age": 31.5, "height_m": 1.86, "weight_kg": 73.0, "price": 5}, {"id": 191, "name": "Julian Alaphilippe", "team": "TUD", "specialty": "puncheur", "age": 34.1, "height_m": 1.73, "weight_kg": 62.0, "price": 26}, {"id": 192, "name": "Arvid de Kleijn", "team": "TUD", "specialty": "sprinter", "age": 32.3, "height_m": 1.71, "weight_kg": 68.0, "price": 3}, {"id": 193, "name": "Marco Haller", "team": "TUD", "specialty": "sprinter", "age": 35.3, "height_m": 1.78, "weight_kg": 72.0, "price": 8}, {"id": 194, "name": "Marc Hirschi", "team": "TUD", "specialty": "puncheur", "age": 27.9, "height_m": 1.74, "weight_kg": 61.0, "price": 13}, {"id": 195, "name": "Rick Pluimers", "team": "TUD", "specialty": "", "age": 25.6, "height_m": 1.79, "weight_kg": 67.0, "price": 3}, {"id": 196, "name": "Michael Storer", "team": "TUD", "specialty": "climber", "age": 29.3, "height_m": 1.74, "weight_kg": 63.0, "price": 7}, {"id": 197, "name": "Matteo Trentin", "team": "TUD", "specialty": "sprinter", "age": 36.9, "height_m": 1.79, "weight_kg": 74.0, "price": 22}, {"id": 198, "name": "Yannis Voisard", "team": "TUD", "specialty": "climber", "age": 27.9, "height_m": null, "weight_kg": 56.0, "price": 3}, {"id": 201, "name": "Jordan Jegat", "team": "TEN", "specialty": "", "age": 27.1, "height_m": 1.76, "weight_kg": 59.0, "price": 6}, {"id": 202, "name": "Nicolas Breuillard", "team": "TEN", "specialty": "", "age": 26.3, "height_m": 1.75, "weight_kg": null, "price": 3}, {"id": 203, "name": "Joris Delbove", "team": "TEN", "specialty": "", "age": 26.0, "height_m": null, "weight_kg": null, "price": 3}, {"id": 204, "name": "Alexandre Delettre", "team": "TEN", "specialty": "puncheur", "age": 28.7, "height_m": 1.71, "weight_kg": 62.0, "price": 3}, {"id": 205, "name": "Thibault Guernalec", "team": "TEN", "specialty": "", "age": 28.9, "height_m": 1.85, "weight_kg": 71.0, "price": 3}, {"id": 206, "name": "Mathis Le Berre", "team": "TEN", "specialty": "", "age": 25.2, "height_m": 1.76, "weight_kg": 68.0, "price": 3}, {"id": 207, "name": "Anthony Turgis", "team": "TEN", "specialty": "puncheur", "age": 32.1, "height_m": 1.79, "weight_kg": 69.0, "price": 5}, {"id": 208, "name": "Mattéo Vercher", "team": "TEN", "specialty": "", "age": 25.4, "height_m": 1.71, "weight_kg": null, "price": 3}, {"id": 211, "name": "Warren Barguil", "team": "TPP", "specialty": "climber", "age": 34.7, "height_m": 1.82, "weight_kg": 61.0, "price": 17}, {"id": 212, "name": "Frits Biesterbos", "team": "TPP", "specialty": "", "age": 24.4, "height_m": null, "weight_kg": null, "price": 3}, {"id": 213, "name": "Pavel Bittner", "team": "TPP", "specialty": "sprinter", "age": 23.7, "height_m": 1.84, "weight_kg": 73.0, "price": 5}, {"id": 214, "name": "John Degenkolb", "team": "TPP", "specialty": "puncheur", "age": 37.5, "height_m": 1.8, "weight_kg": 77.0, "price": 22}, {"id": 215, "name": "Robbe Dhondt", "team": "TPP", "specialty": "", "age": 22.0, "height_m": 1.76, "weight_kg": null, "price": 3}, {"id": 216, "name": "Niklas Märkl", "team": "TPP", "specialty": "", "age": 27.3, "height_m": 1.85, "weight_kg": 70.0, "price": 3}, {"id": 217, "name": "Julius van den Berg", "team": "TPP", "specialty": "", "age": 29.7, "height_m": 1.9, "weight_kg": 78.0, "price": 3}, {"id": 218, "name": "Frank van den Broek", "team": "TPP", "specialty": "", "age": 25.5, "height_m": 1.78, "weight_kg": 70.0, "price": 5}, {"id": 221, "name": "Fernando Gaviria", "team": "CJR", "specialty": "sprinter", "age": 31.9, "height_m": 1.8, "weight_kg": 71.0, "price": 16}, {"id": 222, "name": "Abel Balderstone", "team": "CJR", "specialty": "allrounder", "age": 26.0, "height_m": 1.79, "weight_kg": 61.0, "price": 3}, {"id": 223, "name": "Sebastian Berwick", "team": "CJR", "specialty": "", "age": 26.6, "height_m": 1.75, "weight_kg": 59.0, "price": 3}, {"id": 224, "name": "Alex Molenaar", "team": "CJR", "specialty": "", "age": 27.0, "height_m": 1.84, "weight_kg": 63.0, "price": 3}, {"id": 225, "name": "Joel Nicolau", "team": "CJR", "specialty": "climber", "age": 28.5, "height_m": 1.76, "weight_kg": 66.0, "price": 3}, {"id": 226, "name": "Stefano Oldani", "team": "CJR", "specialty": "", "age": 28.5, "height_m": 1.78, "weight_kg": 65.0, "price": 3}, {"id": 227, "name": "Jakub Otruba", "team": "CJR", "specialty": "", "age": 28.4, "height_m": 1.9, "weight_kg": 75.0, "price": 3}, {"id": 228, "name": "José Félix Parra", "team": "CJR", "specialty": "climber", "age": 29.5, "height_m": 1.71, "weight_kg": 57.0, "price": 3}]; const STAGES = [{"stage": 2, "terrain": "hilly"}, {"stage": 3, "terrain": "mountain"}, {"stage": 4, "terrain": "hilly"}, {"stage": 5, "terrain": "flat"}, {"stage": 6, "terrain": "mountain"}, {"stage": 7, "terrain": "flat"}, {"stage": 8, "terrain": "flat"}, {"stage": 9, "terrain": "hilly"}, {"stage": 10, "terrain": "mountain"}, {"stage": 11, "terrain": "flat"}, {"stage": 12, "terrain": "flat"}, {"stage": 13, "terrain": "hilly"}, {"stage": 14, "terrain": "mountain"}, {"stage": 15, "terrain": "mountain"}, {"stage": 16, "terrain": "itt"}, {"stage": 17, "terrain": "flat"}, {"stage": 18, "terrain": "mountain"}, {"stage": 19, "terrain": "mountain"}, {"stage": 20, "terrain": "mountain"}, {"stage": 21, "terrain": "flat"}];</script>
+<script>
+(() => {
+const SLOTS = ["sprinter", "puncheur", "climber", "wildcard"];
+const LABEL = {sprinter:"Sprinter", puncheur:"Puncheur", climber:"Climber", wildcard:"Wildcard"};
+const SHORT = {sprinter:"SP", puncheur:"PU", climber:"CL", wildcard:"WC"};
+const SLOT_TERRAIN = {sprinter:["flat"], puncheur:["hilly"], climber:["mountain"], wildcard:["flat","hilly","mountain","itt"]};
+const TER_LABEL = {flat:"Flat", hilly:"Hilly", mountain:"Mountain", itt:"Time trial"};
+const TYPE_LABEL = {climber:"Climber", sprinter:"Sprinter", puncheur:"Puncheur", allrounder:"All-rounder", "":"unlisted"};
+const COLORS = ["#2a9d8f","#e76f51","#7b61c9","#d99a23","#3a86c8","#d14d8b","#6a994e","#a1887f"];
+const byId = Object.fromEntries(RIDERS.map(r => [String(r.id), r]));
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const lsGet = k => { try { return localStorage.getItem("tour:" + k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem("tour:" + k, v); } catch {} };
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const slotColor = s => "var(--" + (s === "wildcard" ? "itt" : SLOT_TERRAIN[s][0]) + ")";
+
+function defaultTeams(n){ return Array.from({length:n}, (_, i) => ({id:"t" + (i+1), name:"Team " + (i+1)})); }
+const S = { game:{phase:"setup", teams:defaultTeams(3)}, claims:{}, subs:{}, results:null };
+let pts = null;      // id -> {stage: points}  (instructor laptop only)
+let db = null, user = null, viewerId = "local-" + Math.random().toString(36).slice(2);
+let instructor = true;
+let myTeam = lsGet("team") || "";
+let view = "draft", sortBy = "id";
+let confirmSubmit = false, confirmReset = false;
+
+const teamById = id => S.game.teams.find(t => t.id === id);
+const color = id => COLORS[Math.max(0, S.game.teams.findIndex(t => t.id === id)) % COLORS.length];
+function lineup(tid){ const l = {}; for (const [rid, c] of Object.entries(S.claims)) if (c && c.team === tid) l[c.slot] = rid; return l; }
+function toast(msg){ const d = document.createElement("div"); d.className = "toast"; d.textContent = msg; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+function note(msg){ $("notes").innerHTML = msg ? '<div class="note">' + esc(msg) + "</div>" : ""; }
+const typeOf = r => r.specialty || "";
+const BUDGET = 45;
+const priceOf = id => (byId[id] && byId[id].price) || 0;
+const spent = tid => Object.values(lineup(tid)).reduce((a, id) => a + priceOf(id), 0);
+
+// ---------- store ----------
+async function setDoc(path, data){
+  if (db) return db.doc(path).set(data);
+  const [col, id] = path.split("/");
+  if (col === "game") { if (id === "state") S.game = data; else S.results = data; } else S[col][id] = data;
+  render();
+}
+async function delDoc(path){
+  if (db) return db.doc(path).delete();
+  const [col, id] = path.split("/");
+  if (col === "game") S.results = null; else delete S[col][id];
+  render();
+}
+async function connect(){
+  render();
+  if (!window.claude || !window.claude.use) { localMode(); return; }
+  try { [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]); } catch { db = null; }
+  if (!db) { localMode(); return; }
+  try { instructor = !!((user && await user.canEdit()) || (user && await user.isOwner())); } catch { instructor = false; }
+  try { const id = user && await user.id(); if (id) viewerId = id; } catch {}
+  const loading = setTimeout(() => note("The draft board can't be reached yet. Check your connection; it will update by itself."), 10000);
+  const fail = e => note("Lost the connection to the draft board (" + (e && e.code) + "). Reload the page.");
+  db.doc("game/state").onSnapshot(s => { clearTimeout(loading); note(""); S.game = s.exists ? s.data() : {phase:"setup", teams:defaultTeams(3)}; render(); }, fail);
+  db.doc("game/results").onSnapshot(s => { S.results = s.exists ? s.data() : null; render(); }, fail);
+  db.collection("claims").onSnapshot(q => { S.claims = {}; q.docs.forEach(d => { const v = d.data(); if (v && v.team) S.claims[d.id] = v; }); render(); }, fail);
+  db.collection("subs").onSnapshot(q => { S.subs = {}; q.docs.forEach(d => S.subs[d.id] = d.data()); render(); }, fail);
+}
+function localMode(){ instructor = true; note("Single-screen mode: nothing is shared between laptops. Pick a team at the top and claim for it; switch teams to claim for the next one."); render(); }
+
+// ---------- actions ----------
+function myState(){ const t = teamById(myTeam); return { t, l: t ? lineup(t.id) : {}, submitted: t ? !!S.subs[t.id] : false }; }
+async function claim(rid, slot){
+  const {t, l, submitted} = myState(); const r = byId[rid];
+  if (!t) return toast("Pick your team at the top first.");
+  if (S.game.phase !== "draft") return toast("The draft isn't open.");
+  if (submitted) return toast("Your team is already submitted.");
+  if (l[slot]) return toast("You already have a " + LABEL[slot].toLowerCase() + ". Release them first.");
+  if (S.claims[rid]) return toast(r.name + " is already taken.");
+  if (spent(t.id) + r.price > BUDGET) return toast(r.name + " costs $" + r.price + "; you have $" + (BUDGET - spent(t.id)) + " left.");
+  if (!db) { S.claims[rid] = {team:t.id, slot, at:Date.now()}; render(); return; }
+  try {
+    const ref = db.doc("claims/" + rid);
+    const lease = await ref.acquire({holder: viewerId + ":" + Math.random().toString(36).slice(2), ttlMs: 3000});
+    if (!lease.acquired) return toast("Another team is claiming " + r.name + " right now.");
+    const cur = await ref.get(); const d = cur.exists ? cur.data() : null;
+    if (d && d.team) return toast(r.name + " was just taken by " + (teamById(d.team)?.name || "another team") + ".");
+    await ref.set({team:t.id, slot, at:Date.now()});
+  } catch (e) { toast("Claim failed (" + (e && e.code || "error") + "). Try again."); }
+}
+async function release(rid){
+  const {t, submitted} = myState(); const c = S.claims[rid];
+  if (!t || !c || c.team !== t.id || submitted || S.game.phase !== "draft") return;
+  try { await delDoc("claims/" + rid); } catch (e) { toast("Release failed (" + (e && e.code) + ")."); }
+}
+async function setPred(rid, val){
+  const c = S.claims[rid]; if (!c) return;
+  const pred = val === "" ? null : Number(val);
+  if (pred !== null && !isFinite(pred)) return;
+  if (c.pred === pred) return;
+  try { await setDoc("claims/" + rid, {...c, pred}); } catch {}
+}
+async function submit(){
+  const {t, l, submitted} = myState();
+  if (!t || submitted || SLOTS.some(s => !l[s])) return;
+  if (!confirmSubmit) { confirmSubmit = true; render(); return; }
+  confirmSubmit = false;
+  try { await setDoc("subs/" + t.id, {at:Date.now()}); toast(t.name + " submitted."); } catch (e) { toast("Submit failed (" + (e && e.code) + ")."); }
+}
+
+// ---------- instructor ----------
+async function saveTeams(){
+  const n = +$("nteams").value;
+  const names = [...$("teamnames").querySelectorAll("input")].map((x, i) => x.value.trim() || "Team " + (i+1));
+  await setDoc("game/state", {...S.game, teams: Array.from({length:n}, (_, i) => ({id:"t" + (i+1), name:names[i] || "Team " + (i+1)}))});
+  toast("Teams saved.");
+}
+async function setPhase(phase){
+  const g = {...S.game, phase};
+  if (phase === "draft" && !g.openedAt) g.openedAt = Date.now();
+  await setDoc("game/state", g);
+}
+// Three example teams, drafted round by round, so the Tour can be run without students.
+const EXAMPLE = [
+  {name:"Team 1", picks:{sprinter:"Max Kanter", puncheur:"Sean Quinn", climber:"Harold Tejada", wildcard:"Tadej Pogačar"}},        // one superstar, $40
+  {name:"Team 2", picks:{sprinter:"Jasper Philipsen", puncheur:"Raúl García Pierna", climber:"Jai Hindley", wildcard:"Isaac del Toro"}},  // two stars, $41
+  {name:"Team 3", picks:{sprinter:"Olav Kooij", puncheur:"Mauro Schmid", climber:"Paul Seixas", wildcard:"Mattias Skjelmose"}},     // value, $32
+];
+async function runExample(){
+  if (Object.keys(S.claims).length) return toast("Reset the game first; the example needs an empty board.");
+  const idByName = Object.fromEntries(RIDERS.map(r => [r.name, String(r.id)]));
+  const teams = EXAMPLE.map((t, i) => ({id:"t" + (i+1), name:t.name}));
+  const t0 = Date.now();
+  await setDoc("game/state", {phase:"draft", teams, openedAt:t0});
+  let k = 0;
+  for (const slot of SLOTS) for (let i = 0; i < EXAMPLE.length; i++) {
+    const rid = idByName[EXAMPLE[i].picks[slot]];
+    if (rid) await setDoc("claims/" + rid, {team:teams[i].id, slot, at:t0 + (++k) * 1000});
+  }
+  for (const t of teams) await setDoc("subs/" + t.id, {at:t0 + (++k) * 1000});
+  await setDoc("game/state", {phase:"closed", teams, openedAt:t0});
+  myTeam = ""; lsSet("team", "");
+  if (!pts) await bundledResults();
+  if (pts) { await scoreTour(); return; }
+  toast(pts ? "Example teams drafted. Press Score the Tour." : "Example teams drafted. Load results_2026.csv, then press Score the Tour.");
+}
+async function resetGame(){
+  if (!confirmReset) { confirmReset = true; $("resetmsg").textContent = "Click again to clear every claim, submission and result."; return; }
+  confirmReset = false; $("resetmsg").textContent = "";
+  for (const id of Object.keys(S.claims)) await delDoc("claims/" + id);
+  for (const id of Object.keys(S.subs)) await delDoc("subs/" + id);
+  if (S.results) await delDoc("game/results");
+  await setDoc("game/state", {phase:"setup", teams:S.game.teams});
+  toast("Game reset.");
+}
+function parseResults(text){
+  const r = {result: text};
+  {
+    const lines = String(r.result).trim().split(/\r?\n/), head = lines[0].split(",");
+    if (head[0] !== "id" || !head.some(h => /^s\d+$/.test(h))) { $("resstatus").textContent = "That file isn't results_2026.csv."; return false; }
+    const p = {};
+    for (const line of lines.slice(1)) { const c = line.split(","); const row = {}; head.forEach((h, i) => { if (i) row[+h.slice(1)] = +c[i] || 0; }); p[c[0]] = row; }
+    const missing = RIDERS.filter(x => !p[String(x.id)]).length;
+    if (missing) { $("resstatus").textContent = "Results don't match this start list (" + missing + " riders missing)."; return false; }
+    pts = p; $("resstatus").textContent = "Loaded. Only on this laptop."; render();
+  }
+  return !!pts;
+}
+function loadResults(file){ const r = new FileReader(); r.onload = () => parseResults(String(r.result)); r.readAsText(file); }
+// On the website copy the results file sits next to the page, so the example can load it itself.
+async function bundledResults(){ try { const res = await fetch("results_2026.csv", {cache:"no-store"}); if (!res.ok) return false; return parseResults(await res.text()); } catch { return false; } }
+const realSlot = (rid, slot) => STAGES.filter(s => SLOT_TERRAIN[slot].includes(s.terrain)).reduce((a, s) => a + (pts[rid]?.[s.stage] || 0), 0);
+async function scoreTour(){
+  if (!pts) return toast("Load results_2026.csv first.");
+  const teams = S.game.teams.filter(t => SLOTS.every(s => lineup(t.id)[s]));
+  if (!teams.length) return toast("No team has a full lineup yet.");
+  const stages = STAGES.map(st => {
+    const scores = [];
+    for (const t of teams) { const l = lineup(t.id);
+      for (const s of SLOTS) if (SLOT_TERRAIN[s].includes(st.terrain)) { const p = pts[l[s]]?.[st.stage] || 0; if (p) scores.push({team:t.id, id:l[s], slot:s, pts:p}); } }
+    return {stage:st.stage, terrain:st.terrain, scores};
+  });
+  await setDoc("game/results", {teams: teams.map(t => t.id), stages, at:Date.now()});
+  if (S.game.phase !== "raced") await setPhase("raced");
+  location.hash = "race"; setTimeout(() => play(), 200);
+}
+
+// ---------- render ----------
+function render(){
+  const phase = S.game.phase || "setup";
+  $("phase").className = "phase " + phase;
+  $("phase").textContent = {setup:"Setup", draft:"Draft open", closed:"Draft closed", raced:"Tour scored"}[phase];
+  const sel = $("myteam");
+  const opts = '<option value="">Choose…</option>' + S.game.teams.map(t => '<option value="' + t.id + '">' + esc(t.name) + "</option>").join("");
+  if (sel.dataset.opts !== opts) { sel.innerHTML = opts; sel.dataset.opts = opts; }
+  if (myTeam && !teamById(myTeam)) myTeam = "";
+  sel.value = myTeam;
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.view === view));
+  ["draft", "race", "reveal"].forEach(v => $("view-" + v).hidden = v !== view);
+  $("instr").hidden = !instructor;
+  renderBoard(); renderCards(); renderMine(); renderInstr(); renderStandings(); renderReveal();
+  if (!anim) drawTour(stageIdx);
+}
+
+function renderBoard(){
+  const q = $("q").value.trim().toLowerCase(), fs = $("fspec").value, hide = $("hide").checked;
+  const {t, l, submitted} = myState();
+  const open = S.game.phase === "draft" && t && !submitted;
+  let rows = RIDERS.filter(r => (!fs || (fs === "unlisted" ? !r.specialty : r.specialty === fs)) &&
+    (!q || String(r.id) === q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)) && !(hide && S.claims[r.id]));
+  if (sortBy === "name") rows = rows.slice().sort((a, b) => a.name.localeCompare(b.name));
+  if (sortBy === "weight") rows = rows.slice().sort((a, b) => (a.weight_kg ?? 999) - (b.weight_kg ?? 999));
+  if (sortBy === "price") rows = rows.slice().sort((a, b) => b.price - a.price);
+  const left = t ? BUDGET - spent(t.id) : BUDGET;
+  $("count").textContent = rows.length + " shown · " + Object.keys(S.claims).length + " claimed";
+  $("board").innerHTML = rows.map(r => {
+    const c = S.claims[r.id];
+    let act;
+    if (c) {
+      const mine = t && c.team === t.id;
+      act = '<span class="chip"><span class="dot" style="background:' + color(c.team) + '"></span>' + esc(teamById(c.team)?.name || "?") + " · " + SHORT[c.slot] + "</span>" +
+        (mine && open ? ' <button data-release="' + r.id + '" style="padding:1px 7px;font-size:12px">Release</button>' : "");
+    } else {
+      act = '<span class="slotbtns">' + SLOTS.map(s => '<button style="--c:' + slotColor(s) + '" data-claim="' + r.id + '" data-slot="' + s + '"' + (!open || l[s] || r.price > left ? " disabled" : "") + ' title="Claim as ' + LABEL[s] + '">' + SHORT[s] + "</button>").join("") + "</span>";
+    }
+    return '<tr class="' + (c ? "taken" : "") + '"><td class="num">' + r.id + "</td><td>" + esc(r.name) + '</td><td class="spec">' + esc(r.team) + '</td><td class="spec' + (r.specialty ? "" : " unlisted") + '">' + TYPE_LABEL[typeOf(r)] + '</td><td class="num">' + (r.weight_kg ?? "–") + '</td><td class="num">' + (r.height_m ? r.height_m.toFixed(2) : "–") + '</td><td class="num">' + r.price + "</td><td>" + act + "</td></tr>";
+  }).join("");
+}
+
+function renderCards(){
+  $("cards").innerHTML = S.game.teams.map(t => {
+    const l = lineup(t.id);
+    return '<div class="tcard' + (t.id === myTeam ? " mine" : "") + '" style="--c:' + color(t.id) + '"><div class="top"><h3>' + esc(t.name) + "</h3>" +
+      (S.subs[t.id] ? '<span class="submitted">Submitted · $' + spent(t.id) + "</span>" : '<span class="muted num">' + SLOTS.filter(s => l[s]).length + "/4 · $" + spent(t.id) + " of " + BUDGET + "</span>") +
+      '</div><div class="slots">' + SLOTS.map(s => '<div class="slot" style="--c:' + slotColor(s) + '"><b>' + LABEL[s] + "</b><span>" + (l[s] ? esc(byId[l[s]].name) : '<span class="muted">–</span>') + "</span></div>").join("") + "</div></div>";
+  }).join("");
+}
+
+function renderMine(){
+  const box = $("mypanel");
+  const {t, l, submitted} = myState();
+  if (!t) { box.innerHTML = '<h2>Your team</h2><p class="muted">Choose your team at the top right to start claiming riders.</p>'; box.dataset.sig = ""; return; }
+  let total = 0, allPred = true;
+  SLOTS.forEach(s => { const c = l[s] && S.claims[l[s]]; if (c && c.pred != null) total += c.pred; else allPred = false; });
+  const sig = [t.id, ...SLOTS.map(s => l[s] || ""), submitted, S.game.phase, confirmSubmit, S.game.teams.length].join("|");
+  const left = BUDGET - spent(t.id);
+  if (box.dataset.sig === sig) { const e = $("predtotal"); if (e) e.textContent = allPred ? total.toFixed(1) : "–"; return; }
+  box.dataset.sig = sig;
+  const full = SLOTS.every(s => l[s]);
+  const rows = SLOTS.map(s => {
+    const rid = l[s], c = rid && S.claims[rid], r = rid && byId[rid];
+    return '<div class="row4"><b style="font-family:var(--display);color:' + slotColor(s) + '">' + LABEL[s] + "</b><span>" + (r ? esc(r.name) + ' <span class="spec">' + esc(r.team) + " · " + TYPE_LABEL[typeOf(r)] + " · $" + r.price + "</span>" : '<span class="muted">empty</span>') + "</span>" +
+      (rid ? '<input class="num" type="number" step="0.1" inputmode="decimal" placeholder="exp pts" aria-label="Expected ' + LABEL[s] + ' points" data-pred="' + rid + '" value="' + (c.pred != null ? c.pred : "") + '"' + (submitted ? " disabled" : "") + ">" : "<span></span>") +
+      (rid && !submitted && S.game.phase === "draft" ? '<button data-release="' + rid + '">Release</button>' : "<span></span>") + "</div>";
+  }).join("");
+  box.innerHTML = '<h2 style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:' + color(t.id) + '"></span>' + esc(t.name) + "</h2>" +
+    '<p style="margin:4px 0 0">Budget left: <span class="budget' + (left < 6 ? " low" : "") + '">$' + left + "</span> of $" + BUDGET + "</p>" +
+    '<p class="muted" style="margin:4px 0 6px">Enter each rider\'s expected points from your notebook so we can check your model after the Tour.</p>' + rows +
+    '<div class="foot"><span class="num">Expected points: <b id="predtotal">' + (allPred ? total.toFixed(1) : "–") + "</b></span>" +
+    (submitted ? '<span class="submitted">Submitted. Bonne route.</span>' :
+      '<button class="primary" id="submit"' + (full && S.game.phase === "draft" ? "" : " disabled") + ">" + (confirmSubmit ? "Confirm: lock this team" : "Submit team") + "</button>") + "</div>";
+}
+
+function renderInstr(){
+  if (!instructor) return;
+  const nsel = $("nteams");
+  if (!nsel.options.length) nsel.innerHTML = [2,3,4,5,6,7,8].map(k => "<option>" + k + "</option>").join("");
+  if (document.activeElement !== nsel && !$("teamnames").contains(document.activeElement)) { nsel.value = S.game.teams.length; drawNameInputs(S.game.teams.length); }
+  const p = S.game.phase;
+  $("open").disabled = p === "draft"; $("close").disabled = p !== "draft"; $("runrace").disabled = !pts;
+  $("example").disabled = Object.keys(S.claims).length > 0;
+  $("example").title = $("example").disabled ? "Reset the game to run the example" : "Fill in three example teams and close the draft";
+  $("saveteams").disabled = Object.keys(S.claims).length > 0;
+  $("saveteams").title = $("saveteams").disabled ? "Reset the game to change teams" : "";
+  $("drafttime").textContent = S.game.openedAt ? "Opened " + new Date(S.game.openedAt).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}) : "";
+}
+function drawNameInputs(n){
+  const cur = [...$("teamnames").querySelectorAll("input")].map(x => x.value);
+  $("teamnames").innerHTML = Array.from({length:n}, (_, i) => '<input id="tn' + i + '" aria-label="Team ' + (i+1) + ' name" value="' + esc(cur[i] ?? (S.game.teams[i]?.name || "Team " + (i+1))) + '">').join("");
+}
+
+// ---------- Tour replay ----------
+let anim = null, stageIdx = -1;
+function totalsThrough(i){
+  const tot = {}; if (!S.results) return tot;
+  S.results.teams.forEach(t => tot[t] = 0);
+  S.results.stages.slice(0, i + 1).forEach(st => st.scores.forEach(s => tot[s.team] += s.pts));
+  return tot;
+}
+const PROFILE = {flat:"M0,26 L100,25", hilly:"M0,26 C15,14 25,22 40,12 C55,22 70,10 85,16 L100,20", mountain:"M0,28 L30,6 L45,18 L70,2 L100,24", itt:"M0,20 L100,20"};
+function drawTour(i){
+  $("strip").innerHTML = STAGES.map((s, k) => '<div style="--t:var(--' + s.terrain + ')" class="' + (k < i ? "done" : k === i ? "now" : "") + '" title="Stage ' + s.stage + ": " + TER_LABEL[s.terrain] + '"><svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path d="' + PROFILE[s.terrain] + '" stroke="#fff" stroke-opacity=".7" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/></svg><span style="position:relative">' + s.stage + "</span></div>").join("");
+  $("legend").innerHTML = Object.entries(TER_LABEL).map(([k, v]) => '<span class="chip"><span class="dot" style="background:var(--' + k + ')"></span>' + v + "</span>").join("") + '<span class="muted" style="color:#9aa0a4">Win 3 · podium 2 · top 10 1</span>';
+  const teams = S.results ? S.results.teams : S.game.teams.map(t => t.id);
+  const tot = totalsThrough(i);
+  const max = Math.max(10, ...Object.values(tot));
+  const order = teams.slice().sort((a, b) => (tot[b] || 0) - (tot[a] || 0));
+  $("lb").innerHTML = order.map(t => '<div class="lbrow" style="--c:' + color(t) + '"><span class="nm">' + esc(teamById(t)?.name || t) + '</span><div class="track"><div class="fill" style="width:' + ((tot[t] || 0) / max * 100).toFixed(1) + '%"></div></div><span class="pts">' + (tot[t] || 0) + "</span></div>").join("");
+  if (S.results && i >= 0 && i < STAGES.length) {
+    const st = S.results.stages[i];
+    $("stagehead").textContent = "Stage " + st.stage + " · " + TER_LABEL[st.terrain];
+    $("ticker").innerHTML = st.scores.length ? st.scores.slice().sort((a, b) => b.pts - a.pts).map(s => "<div><b>" + esc(byId[s.id].name) + "</b> " + ({3:"wins", 2:"podium", 1:"top 10"})[s.pts] + ' <span style="color:' + color(s.team) + '">+' + s.pts + " " + esc(teamById(s.team)?.name || "") + "</span> (" + LABEL[s.slot].toLowerCase() + ")</div>").join("") : "<div>No drafted rider in the top 10.</div>";
+  } else if (S.results && i >= STAGES.length) {
+    $("stagehead").textContent = "Paris · final standings"; $("ticker").innerHTML = "";
+  } else { $("stagehead").textContent = "2026 Tour de France"; $("ticker").innerHTML = S.results ? "<div>Press Play to replay the Tour, or step through it one stage at a time.</div>" : ""; }
+  renderStandings();
+}
+function step(){ if (!S.results) return; stageIdx = Math.min(stageIdx + 1, STAGES.length); drawTour(stageIdx); if (stageIdx >= STAGES.length) stop(); }
+function stop(){ if (anim) clearInterval(anim); anim = null; $("play").textContent = "Play the Tour"; }
+function play(){
+  if (!S.results) return toast("The Tour hasn't been scored yet.");
+  if (anim) { stop(); return; }
+  if (stageIdx >= STAGES.length) stageIdx = -1;
+  $("play").textContent = "Pause";
+  step(); anim = setInterval(step, +$("speed").value);
+}
+function renderStandings(){
+  if (!S.results) return;
+  if (stageIdx < 0) { $("standings").classList.add("muted"); $("standings").textContent = "Standings appear as the Tour is replayed."; return; }
+  const upto = Math.min(stageIdx, STAGES.length - 1);
+  const tot = totalsThrough(upto);
+  const per = {}; S.results.teams.forEach(t => per[t] = {sprinter:0, puncheur:0, climber:0, wildcard:0});
+  S.results.stages.slice(0, upto + 1).forEach(st => st.scores.forEach(s => per[s.team][s.slot] += s.pts));
+  const order = S.results.teams.slice().sort((a, b) => tot[b] - tot[a]);
+  $("standings").classList.remove("muted");
+  $("standings").innerHTML = '<p class="muted" style="margin:0 0 6px">' + (stageIdx >= STAGES.length - 1 ? "Final, after stage 21" : "After stage " + STAGES[upto].stage) + '</p><div style="overflow-x:auto"><table><thead><tr><th>Place</th><th>Team</th>' + SLOTS.map(s => '<th class="num">' + LABEL[s] + "</th>").join("") + '<th class="num">Total</th></tr></thead><tbody>' +
+    order.map((t, i) => '<tr><td class="place">' + (i + 1) + '</td><td><span class="chip"><span class="dot" style="background:' + color(t) + '"></span>' + esc(teamById(t)?.name || t) + "</span></td>" + SLOTS.map(s => '<td class="num">' + per[t][s] + "</td>").join("") + '<td class="num"><b>' + tot[t] + "</b></td></tr>").join("") + "</tbody></table></div>";
+}
+
+// ---------- reveal ----------
+function bestTeam(avail){
+  const cheap = avail.slice().sort((a, b) => priceOf(a) - priceOf(b)).slice(0, 4);
+  const pools = SLOTS.map(s => [...new Set([...avail.filter(id => realSlot(id, s) > 0).sort((a, b) => realSlot(b, s) - realSlot(a, s)).slice(0, 16), ...cheap])]);
+  let best = null;
+  for (const a of pools[0]) for (const b of pools[1]) { if (b === a) continue;
+    for (const c of pools[2]) { if (c === a || c === b) continue;
+      for (const d of pools[3]) { if (d === a || d === b || d === c) continue;
+        if (priceOf(a) + priceOf(b) + priceOf(c) + priceOf(d) > BUDGET) continue;
+        const tot = realSlot(a, SLOTS[0]) + realSlot(b, SLOTS[1]) + realSlot(c, SLOTS[2]) + realSlot(d, SLOTS[3]);
+        if (!best || tot > best.tot) best = {tot, ids:[a, b, c, d]};
+      } } }
+  return best;
+}
+function renderReveal(){
+  const box = $("reveal");
+  if (!pts) { box.innerHTML = '<div class="panel"><h2>Reveal</h2><p class="muted">' + (instructor ? "Load results_2026.csv in the instructor panel to see how every rider really did." : "The full results are shown on the projector after the Tour.") + "</p></div>"; return; }
+  const all = RIDERS.map(r => String(r.id));
+  const best = bestTeam(all);
+  const cards = S.game.teams.filter(t => SLOTS.every(s => lineup(t.id)[s])).map(t => {
+    const l = lineup(t.id);
+    const subAt = S.subs[t.id] ? S.subs[t.id].at : Date.now();
+    const takenBefore = new Set(Object.entries(S.claims).filter(([, c]) => c.team !== t.id && c.at < subAt).map(([id]) => id));
+    const avail = bestTeam(all.filter(id => !takenBefore.has(id)));
+    let tot = 0, pt = 0, allPred = true;
+    const rows = SLOTS.map(s => {
+      const rid = l[s], c = S.claims[rid], real = realSlot(rid, s); tot += real;
+      if (c.pred != null) pt += c.pred; else allPred = false;
+      return '<tr><td style="color:' + slotColor(s) + ';font-weight:600">' + LABEL[s] + "</td><td>" + esc(byId[rid].name) + ' <span class="spec' + (byId[rid].specialty ? "" : " unlisted") + '">' + TYPE_LABEL[typeOf(byId[rid])] + " · $" + priceOf(rid) + '</span></td><td class="num">' + (c.pred != null ? c.pred.toFixed(1) : "–") + '</td><td class="num">' + real + "</td></tr>";
+    }).join("");
+    return '<div class="panel" style="border-left:6px solid ' + color(t.id) + '"><h3>' + esc(t.name) + '</h3><div style="overflow-x:auto"><table><thead><tr><th>Slot</th><th>Rider</th><th class="num">Expected</th><th class="num">Real</th></tr></thead><tbody>' + rows +
+      '<tr><td colspan="2"><b>Team</b></td><td class="num">' + (allPred ? pt.toFixed(1) : "–") + '</td><td class="num"><b>' + tot + "</b></td></tr></tbody></table></div>" +
+      '<div class="decomp"><span>Best team under the cap</span><span class="v">' + best.tot + "</span>" +
+      '<span>Best still available when you submitted</span><span class="v">' + avail.tot + "</span>" +
+      '<span>Lost to riders taken first</span><span class="v">−' + (best.tot - avail.tot) + "</span>" +
+      '<span>Lost to your picks</span><span class="v">−' + (avail.tot - tot) + "</span></div></div>";
+  }).join("");
+  const gems = SLOTS.slice(0, 3).map(s => {
+    const list = all.filter(id => !S.claims[id] && realSlot(id, s) > 0).sort((a, b) => realSlot(b, s) - realSlot(a, s)).slice(0, 6);
+    return '<div><h3 style="color:' + slotColor(s) + '">' + LABEL[s] + "s nobody drafted</h3><table><tbody>" + (list.map(id => "<tr><td>" + esc(byId[id].name) + ' <span class="spec' + (byId[id].specialty ? "" : " unlisted") + '">' + TYPE_LABEL[typeOf(byId[id])] + " · " + (byId[id].weight_kg ?? "–") + ' kg</span></td><td class="num">' + realSlot(id, s) + "</td></tr>").join("") || '<tr><td class="muted">Every scorer was drafted.</td></tr>') + "</tbody></table></div>";
+  }).join("");
+  box.innerHTML = '<div class="panel" style="margin-bottom:14px"><h2>What the model was guessing at</h2>' +
+    '<p class="muted" style="margin:4px 0 0;max-width:72ch">Each rider has a hidden, terrain-specific form: the latent utility your MNL estimated for a win, a podium or a top 10. The real 2026 Tour is one noisy draw from it. "Lost to riders taken first" is the cost of drafting late; "lost to your picks" is what a better model, or better judgment, could have recovered from the riders still on the board.</p>' +
+    '<p style="margin:8px 0 0">Best team you could have bought for $' + BUDGET + ': ' + best.ids.map((id, i) => esc(byId[id].name) + ' <span class="spec">(' + LABEL[SLOTS[i]].toLowerCase() + ")</span>").join(", ") + ' · <b class="num">' + best.tot + " pts</b></p></div>" +
+    '<div class="reveal-grid">' + (cards || '<p class="muted">No team has a full lineup.</p>') + "</div>" +
+    '<div class="panel" style="margin-top:14px"><h2>Points left on the board</h2><p class="muted" style="margin:4px 0 0">Undrafted riders who scored. <i>Unlisted</i> means Wikipedia gives no rider type, so the only clue was the model.</p><div class="gems">' + gems + "</div></div>";
+}
+
+// ---------- events ----------
+function route(){ const h = location.hash.slice(1); view = ["draft", "race", "reveal"].includes(h) ? h : "draft"; render(); }
+window.addEventListener("hashchange", route);
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || b.disabled) return;
+  if (b.dataset.claim) claim(b.dataset.claim, b.dataset.slot);
+  else if (b.dataset.release) release(b.dataset.release);
+  else if (b.id === "submit") submit();
+  else if (b.id === "saveteams") saveTeams();
+  else if (b.id === "open") setPhase("draft");
+  else if (b.id === "close") setPhase("closed");
+  else if (b.id === "runrace") scoreTour();
+  else if (b.id === "reset") resetGame();
+  else if (b.id === "example") runExample();
+  else if (b.id === "play") play();
+  else if (b.id === "step") { stop(); step(); }
+  if (b.id !== "submit" && confirmSubmit) { confirmSubmit = false; renderMine(); }
+  if (b.id !== "reset" && confirmReset) { confirmReset = false; $("resetmsg").textContent = ""; }
+});
+document.addEventListener("change", e => {
+  const x = e.target;
+  if (x.id === "myteam") { myTeam = x.value; lsSet("team", myTeam); confirmSubmit = false; render(); }
+  else if (x.dataset.pred) setPred(x.dataset.pred, x.value);
+  else if (x.id === "nteams") drawNameInputs(+x.value);
+  else if (x.id === "resfile" && x.files[0]) loadResults(x.files[0]);
+  else if (x.id === "fspec" || x.id === "hide") renderBoard();
+  else if (x.id === "speed" && anim) { stop(); play(); }
+});
+$("q").addEventListener("input", renderBoard);
+document.querySelectorAll("th.sort").forEach(th => th.addEventListener("click", () => { sortBy = th.dataset.sort; renderBoard(); }));
+route();
+connect();
+})();
+</script>
+
+</body></html>
